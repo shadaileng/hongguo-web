@@ -20,6 +20,13 @@ function load(): Persisted {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { version: SCHEMA_VERSION, overrides: {} };
     const parsed = JSON.parse(raw) as Partial<Persisted>;
+    // Discard stored overrides from a stale schema version — the built-in
+    // pages have changed and an old override would silently hide new nodes
+    // (e.g. the home tab-bar added in schema v1.1.0).
+    if (parsed.version !== SCHEMA_VERSION) {
+      localStorage.removeItem(STORAGE_KEY);
+      return { version: SCHEMA_VERSION, overrides: {} };
+    }
     const overrides: Record<string, PageSchema> = {};
     for (const [id, value] of Object.entries(parsed.overrides ?? {})) {
       const page = validatePageSchema(value);
