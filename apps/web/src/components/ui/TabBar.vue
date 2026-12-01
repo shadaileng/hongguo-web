@@ -29,7 +29,7 @@ function select(tab: TabItem): void {
 
 <template>
   <nav
-    class="flex items-center gap-1 border-b border-line"
+    class="mt-12 flex items-center gap-1 overflow-x-auto border-b border-line first:mt-0"
     role="tablist"
   >
     <button
@@ -37,14 +37,14 @@ function select(tab: TabItem): void {
       :key="tab.value"
       type="button"
       role="tab"
-      class="focus-ring relative px-4 py-2.5 text-sm transition"
+      class="focus-ring relative shrink-0 px-5 py-3 text-sm transition"
       :class="tab.value === activeValue ? 'font-semibold text-ink' : 'text-muted hover:text-ink'"
       :aria-selected="tab.value === activeValue"
       @click="select(tab)"
     >
       {{ tab.label }}
       <span
-        class="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-accent transition"
+        class="absolute inset-x-4 -bottom-px h-0.5 rounded-full bg-accent transition"
         :class="tab.value === activeValue ? 'opacity-100' : 'opacity-0'"
         aria-hidden="true"
       />
