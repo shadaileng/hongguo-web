@@ -1,0 +1,757 @@
+import type { PageSchema, SchemaNode } from './types.js';
+
+function cardGrid(dataId: string, emptyMessage: string): SchemaNode {
+  return {
+    type: 'grid',
+    props: { variant: 'poster' },
+    children: [
+      {
+        type: 'drama-card',
+        repeat: { over: `$data.${dataId}.items`, as: 'item' },
+        props: { item: '$item' },
+        on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+      },
+      {
+        type: 'empty',
+        when: { path: `data.${dataId}.items`, op: 'empty' },
+        props: { message: emptyMessage },
+      },
+    ],
+  };
+}
+
+export const homePage: PageSchema = {
+  id: 'home',
+  route: '/',
+  title: '发现',
+  description: '热播榜单与分类推荐，全部由目录 schema 与数据源驱动。',
+  data: [
+    { id: 'rankings', source: 'catalog.list', params: { source: '$settings.source', category: 'hot-drama', page: 1 }, optional: true },
+    { id: 'real', source: 'catalog.list', params: { source: '$settings.source', category: 'real-drama', page: 1 }, optional: true },
+    { id: 'comic', source: 'catalog.list', params: { source: '$settings.source', category: 'comic-drama', page: 1 }, optional: true },
+    { id: 'ai', source: 'catalog.list', params: { source: '$settings.source', category: 'ai-drama', page: 1 }, optional: true },
+    { id: 'newReleases', source: 'catalog.newReleases', params: {}, optional: true },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: '红果短剧 · 数据驱动 Web 版',
+          title: '发现好剧',
+          subtitle: '从官网公开页面提取目录、搜索、分集与播放地址；页面本身只是一份 JSON schema。',
+        },
+        children: [
+          {
+            type: 'search-box',
+            props: { placeholder: '搜索剧名、演员或关键词', size: 'lg', suggest: true },
+            on: { submit: { type: 'search' } },
+          },
+          {
+            type: 'button',
+            props: { label: '我的收藏与历史', variant: 'ghost' },
+            on: { click: { type: 'navigate', to: '/library' } },
+          },
+          {
+            type: 'button',
+            props: { label: 'Schema 编辑器', variant: 'ghost' },
+            on: { click: { type: 'navigate', to: '/editor' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '近期上新', description: '近 7 天上线的新剧（真人 + AI），来自 App 分类接口。' },
+        when: { path: 'data.newReleases.items', op: 'notEmpty' },
+        children: [cardGrid('newReleases', '暂无上新数据')],
+      },
+      {
+        type: 'section',
+        props: { title: '热播总榜', description: '来自官网热播榜单，按排名展示。' },
+        children: [cardGrid('rankings', '榜单暂不可用')],
+      },
+      {
+        type: 'section',
+        props: { title: '真人短剧', description: '真人出演的竖屏短剧。' },
+        children: [cardGrid('real', '暂无真人短剧数据')],
+      },
+      {
+        type: 'section',
+        props: { title: '漫剧', description: '漫画分镜演绎的短剧。' },
+        children: [cardGrid('comic', '暂无漫剧数据')],
+      },
+      {
+        type: 'section',
+        props: { title: 'AI 短剧', description: 'AI 生成的短剧内容。' },
+        children: [cardGrid('ai', '暂无 AI 短剧数据')],
+      },
+    ],
+  },
+};
+
+export const searchPage: PageSchema = {
+  id: 'search',
+  route: '/search',
+  title: '搜索',
+  description: '搜索页由 query 参数驱动，结果、分页与空态全部来自 schema。',
+  data: [
+    {
+      id: 'search',
+      source: 'search.query',
+      params: { q: '{$route.query.q}', page: '{$route.query.page}', source: '$settings.source' },
+      optional: false,
+    },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'section',
+        props: { title: '搜索短剧', description: '输入剧名、演员或关键词后回车。' },
+        children: [
+          {
+            type: 'search-box',
+            props: { placeholder: '搜索剧名、演员或关键词', value: '{$route.query.q}', size: 'lg', suggest: true },
+            on: { submit: { type: 'search' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        when: { path: 'data.search', op: 'truthy' },
+        props: { title: '搜索结果' },
+        children: [
+          {
+            type: 'text',
+            when: { path: 'data.search.items', op: 'empty' },
+            props: { text: '没有找到匹配的短剧，换个关键词试试。', tone: 'muted' },
+          },
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: '$data.search.items', as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+            ],
+          },
+          {
+            type: 'pagination',
+            when: { path: 'data.search.totalPages', op: 'gt', value: 1 },
+            props: {
+              page: '$data.search.page',
+              totalPages: '$data.search.totalPages',
+              total: '$data.search.total',
+            },
+            on: {
+              change: {
+                type: 'navigate',
+                to: '/search',
+                query: { q: '{$route.query.q}', page: '{$event.page}' },
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: 'empty',
+        when: { path: 'data.search', op: 'falsy' },
+        props: { message: '输入关键词开始搜索' },
+      },
+    ],
+  },
+};
+
+export const detailPage: PageSchema = {
+  id: 'detail',
+  route: '/detail/:id',
+  title: '剧集详情',
+  description: '详情页从分集数据中读取标题、简介、标签与选集列表。',
+  data: [
+    {
+      id: 'detail',
+      source: 'detail.episodes',
+      params: { seriesId: '{$route.params.id}', source: '$settings.source' },
+    },
+    { id: 'sequels', source: 'detail.sequels' },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'row',
+        props: { gap: 'lg', align: 'start' },
+        children: [
+          {
+            type: 'cover',
+            props: { src: '$data.detail.cover', alt: '$data.detail.title', ratio: 'poster' },
+          },
+          {
+            type: 'stack',
+            props: { gap: 'md', grow: true },
+            children: [
+              { type: 'heading', props: { text: '$data.detail.title', level: 1 } },
+              {
+                type: 'row',
+                props: { gap: 'sm', wrap: true },
+                children: [
+                  { type: 'badge', props: { text: '$data.detail.episodeLabel', tone: 'accent' } },
+                  { type: 'badge', props: { text: '共 {$data.detail.total} 集', tone: 'neutral' } },
+                  {
+                    type: 'badge',
+                    props: { text: '免费 {$data.detail.webAccessibleEpisodes} 集', tone: 'neutral' },
+                    when: { path: 'data.detail.webAccessibleEpisodes', op: 'truthy' },
+                  },
+                ],
+              },
+              { type: 'tag-list', props: { tags: '$data.detail.tags' } },
+              {
+                type: 'row',
+                props: { gap: 'sm', wrap: true },
+                children: [
+                  {
+                    type: 'button',
+                    props: { label: '播放第一集', variant: 'primary' },
+                    on: {
+                      click: {
+                        type: 'navigate',
+                        to: '/play/{$data.detail.seriesId}/{$data.detail.episodes.0.vid}',
+                      },
+                    },
+                  },
+                  {
+                    type: 'button',
+                    props: { label: '收藏', variant: 'secondary' },
+                    on: {
+                      click: {
+                        type: 'favorite',
+                        to: '{$data.detail.seriesId}',
+                        query: { title: '$data.detail.title', cover: '$data.detail.cover' },
+                      },
+                    },
+                  },
+                  {
+                    type: 'button',
+                    props: { label: '找续作', variant: 'secondary' },
+                    on: {
+                      click: {
+                        type: 'find-sequels',
+                        query: {
+                          seriesId: '{$data.detail.seriesId}',
+                          title: '{$data.detail.title}',
+                        },
+                      },
+                    },
+                  },
+                  {
+                    type: 'button',
+                    props: { label: '返回发现', variant: 'ghost' },
+                    on: { click: { type: 'navigate', to: '/' } },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '选集', description: '点击任意分集进入播放页。' },
+        children: [
+          {
+            type: 'episode-grid',
+            props: { episodes: '$data.detail.episodes' },
+            on: {
+              select: {
+                type: 'navigate',
+                to: '/play/{$data.detail.seriesId}/{$event.vid}',
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '相关续作', description: '点击「找续作」后展示同系列更高季数。' },
+        when: { path: 'data.sequels.searched', op: 'truthy' },
+        children: [
+          {
+            type: 'text',
+            props: { text: '正在查找续作…', tone: 'muted' },
+            when: { path: 'data.sequels.loading', op: 'truthy' },
+          },
+          {
+            type: 'text',
+            props: { text: '$data.sequels.error', tone: 'muted' },
+            when: { path: 'data.sequels.error', op: 'notEmpty' },
+          },
+          {
+            type: 'text',
+            props: { text: '未找到同系列的后续季。', tone: 'muted' },
+            when: [
+              { path: 'data.sequels.loading', op: 'falsy' },
+              { path: 'data.sequels.error', op: 'empty' },
+              { path: 'data.sequels.items', op: 'empty' },
+            ],
+          },
+          {
+            type: 'text',
+            props: { text: '同系列其他季：', tone: 'muted' },
+            when: [
+              { path: 'data.sequels.loading', op: 'falsy' },
+              { path: 'data.sequels.error', op: 'empty' },
+              { path: 'data.sequels.items', op: 'empty' },
+              { path: 'data.sequels.sameSeries', op: 'notEmpty' },
+            ],
+          },
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            when: [
+              { path: 'data.sequels.items', op: 'empty' },
+              { path: 'data.sequels.sameSeries', op: 'notEmpty' },
+            ],
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: '$data.sequels.sameSeries', as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+            ],
+          },
+          {
+            type: 'text',
+            props: {
+              text: '续作搜索部分未完成，已展示找到的结果。',
+              tone: 'muted',
+            },
+            when: { path: 'data.sequels.partial', op: 'truthy' },
+          },
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            when: { path: 'data.sequels.items', op: 'notEmpty' },
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: '$data.sequels.items', as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '简介' },
+        children: [
+          {
+            type: 'text',
+            props: { text: '$data.detail.intro', tone: 'muted' },
+            when: { path: 'data.detail.intro', op: 'notEmpty' },
+          },
+          {
+            type: 'text',
+            props: { text: '暂无简介', tone: 'muted' },
+            when: { path: 'data.detail.intro', op: 'empty' },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const playPage: PageSchema = {
+  id: 'play',
+  route: '/play/:id/:vid',
+  title: '播放',
+  description: '播放页同时加载分集列表与片源直链；片源解析失败时展示可重试的错误。',
+  data: [
+    {
+      id: 'detail',
+      source: 'detail.episodes',
+      params: { seriesId: '{$route.params.id}', source: '$settings.source' },
+    },
+    {
+      id: 'episode',
+      source: 'detail.episodeAt',
+      params: { seriesId: '{$route.params.id}', vid: '{$route.params.vid}', source: '$settings.source' },
+    },
+    {
+      id: 'play',
+      source: 'play.source',
+      params: {
+        seriesId: '{$route.params.id}',
+        vid: '{$route.params.vid}',
+        source: '$settings.source',
+        quality: '$settings.quality',
+        title: '$data.detail.title',
+        cover: '$data.detail.cover',
+      },
+    },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'stack',
+        props: { gap: 'md' },
+        class: 'mx-auto w-full max-w-[26rem]',
+        children: [
+          {
+            type: 'video-player',
+            props: {
+              src: '$data.play.url',
+              poster: '$data.detail.cover',
+              autoplay: '$settings.autoplay',
+            },
+          },
+          {
+            type: 'heading',
+            props: { text: '$data.detail.title', level: 2 },
+            class: 'text-center',
+          },
+          {
+            type: 'row',
+            props: { gap: 'sm', align: 'center', justify: 'center', wrap: true },
+            children: [
+              { type: 'badge', props: { text: '第 {$data.episode.index} 集', tone: 'neutral' } },
+              {
+                type: 'badge',
+                props: { text: '{$data.play.quality} · {$data.play.source}', tone: 'accent' },
+              },
+            ],
+          },
+          {
+            type: 'row',
+            props: { gap: 'sm', justify: 'center', wrap: true },
+            children: [
+              {
+                type: 'button',
+                props: { label: '返回详情', variant: 'ghost' },
+                on: { click: { type: 'navigate', to: '/detail/{$route.params.id}' } },
+              },
+              {
+                type: 'button',
+                props: { label: '刷新片源', variant: 'secondary' },
+                on: { click: { type: 'refresh' } },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '选集' },
+        children: [
+          {
+            type: 'episode-grid',
+            props: {
+              episodes: '$data.detail.episodes',
+              activeVid: '$route.params.vid',
+            },
+            on: {
+              select: {
+                type: 'navigate',
+                to: '/play/{$data.detail.seriesId}/{$event.vid}',
+              },
+            },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const settingsPage: PageSchema = {
+  id: 'settings',
+  route: '/settings',
+  title: '设置',
+  description: '设置页完全由 schema 描述，表单控件直接读写 Pinia 设置仓库。',
+  data: [{ id: 'settings', source: 'settings.read' }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'section',
+        props: { title: '数据源', description: 'BFF 模式通过本地 Node 服务访问上游；纯前端模式由浏览器直连。' },
+        children: [
+          {
+            type: 'select',
+            props: {
+              label: '线路模式',
+              value: '$settings.mode',
+              options: [
+                { value: 'bff', label: 'BFF 服务端（推荐）' },
+                { value: 'direct', label: '纯前端直连（受 CORS 限制）' },
+              ],
+            },
+            on: { change: { type: 'set', key: 'mode', value: '{$event.value}' } },
+          },
+          {
+            type: 'select',
+            props: {
+              label: '片源平台',
+              value: '$settings.source',
+              options: [
+                { value: 'hongguo', label: '红果短剧（默认）' },
+                { value: 'dramabox', label: 'DramaBox（海外）' },
+                { value: 'reelshort', label: 'ReelShort（海外）' },
+                { value: 'hema', label: '河马短剧' },
+                { value: 'xifan', label: '西饭短剧' },
+              ],
+              hint: '切换后返回发现页重新加载。',
+            },
+            on: { change: { type: 'set', key: 'source', value: '{$event.value}' } },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: 'BFF 地址',
+              value: '$settings.apiBase',
+              placeholder: 'http://localhost:8787',
+              hint: '仅在 BFF 模式下生效。',
+            },
+            when: { path: 'settings.mode', op: 'eq', value: 'bff' },
+            on: { commit: { type: 'set', key: 'apiBase', value: '{$event.value}' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '播放偏好' },
+        children: [
+          {
+            type: 'toggle',
+            props: { label: '进入播放页后自动播放', value: '$settings.autoplay' },
+            on: { change: { type: 'set', key: 'autoplay', value: '{$event.value}' } },
+          },
+          {
+            type: 'select',
+            props: {
+              label: '默认清晰度',
+              value: '$settings.quality',
+              options: [
+                { value: 'auto', label: '自动（最高可用）' },
+                { value: '1080p', label: '1080p' },
+                { value: '720p', label: '720p' },
+                { value: '540p', label: '540p' },
+                { value: '480p', label: '480p' },
+                { value: '360p', label: '360p' },
+              ],
+            },
+            on: { change: { type: 'set', key: 'quality', value: '{$event.value}' } },
+          },
+          {
+            type: 'text',
+            props: {
+              text: '自动模式选最高可用档；手动选档只返回该档，不自动降级。SDK 解码不可用时回退官网公开 360p。',
+              tone: 'muted',
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '外观' },
+        children: [
+          {
+            type: 'toggle',
+            props: { label: '深色主题', value: '$settings.dark' },
+            on: { change: { type: 'set', key: 'dark', value: '{$event.value}' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '关于' },
+        children: [
+          {
+            type: 'text',
+            props: {
+              text: '本项目仅解析官网公开可访问的页面与接口，不存储、不转发任何视频内容。代码以 GPL-3.0 发布，来源于 hongguo-drama 的 GPL-3.0 实现。',
+              tone: 'muted',
+            },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const libraryPage: PageSchema = {
+  id: 'library',
+  route: '/library',
+  title: '我的',
+  description: '收藏与观看历史保存在本地浏览器，不依赖上游账号。',
+  data: [
+    { id: 'library', source: 'library.read', params: {} },
+    { id: 'updates', source: 'library.updates' },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'row',
+        props: { gap: 'sm', wrap: true },
+        children: [
+          {
+            type: 'button',
+            props: { label: '检查更新', variant: 'secondary' },
+            on: { click: { type: 'check-updates' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '追剧更新', description: '新集与新季基于本机收藏记录，每 6 小时检查一次。' },
+        when: { path: 'data.updates.items', op: 'notEmpty' },
+        children: [
+          {
+            type: 'text',
+            repeat: { over: '$data.updates.items', as: 'item' },
+            when: { path: 'item.newEpisodes', op: 'gt', value: 0 },
+            props: { text: '{$item.title} · 新增 {$item.newEpisodes} 集', tone: 'muted' },
+          },
+          {
+            type: 'text',
+            repeat: { over: '$data.updates.items', as: 'item' },
+            when: { path: 'item.sequels', op: 'notEmpty' },
+            props: { text: '{$item.title} · 发现新季', tone: 'muted' },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '我的收藏', description: '在详情页点击「收藏」即可加入。' },
+        children: [cardGrid('library.favorites', '暂无收藏，可在详情页点击「收藏」')],
+      },
+      {
+        type: 'section',
+        props: { title: '最近观看', description: '最多保留 30 条，仅存于本机。' },
+        children: [cardGrid('library.history', '暂无观看历史')],
+      },
+    ],
+  },
+};
+
+export const editorPage: PageSchema = {
+  id: 'editor',
+  route: '/editor',
+  title: 'Schema 编辑器',
+  description: '查看、覆盖与校验页面 schema；本地覆盖优先于内置版本。',
+  version: '1.0.0',
+  data: [{ id: 'editor', source: 'editor.read', params: {} }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: '数据驱动 · Schema 版本化',
+          title: 'Schema 编辑器',
+          subtitle: '编辑后的 schema 仅保存在本机并立即驱动页面渲染，不会执行远程脚本。',
+        },
+      },
+      {
+        type: 'section',
+        props: { title: '选择页面', description: '本地覆盖优先于内置 schema。' },
+        children: [
+          {
+            type: 'select',
+            props: {
+              label: '页面',
+              value: '$data.editor.active.id',
+              options: '$data.editor.pages.items',
+            },
+            on: { change: { type: 'select-schema', to: '{$event.value}' } },
+          },
+          {
+            type: 'text',
+            props: {
+              text: '当前版本 {$data.editor.active.version} · 远程版本 {$data.editor.active.remoteVersion}',
+              tone: 'muted',
+            },
+          },
+          {
+            type: 'text',
+            props: { text: '$data.editor.active.message', tone: 'muted' },
+            when: { path: 'data.editor.active.message', op: 'notEmpty' },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '编辑 JSON', description: '保存前会做结构校验，危险节点类型会被拒绝。' },
+        children: [
+          {
+            type: 'code-editor',
+            props: {
+              label: 'PageSchema JSON',
+              value: '$data.editor.draft',
+              rows: 18,
+              hint: '修改后点击「保存覆盖」，页面会立即使用新 schema。',
+            },
+            on: { change: { type: 'draft-schema' } },
+          },
+          {
+            type: 'row',
+            props: { gap: 'sm', wrap: true },
+            children: [
+              {
+                type: 'button',
+                props: { label: '保存覆盖', variant: 'primary' },
+                on: { click: { type: 'save-schema' } },
+              },
+              {
+                type: 'button',
+                props: { label: '恢复内置', variant: 'secondary' },
+                on: { click: { type: 'reset-schema' } },
+              },
+              {
+                type: 'button',
+                props: { label: '打开预览', variant: 'ghost' },
+                on: { click: { type: 'navigate', to: '/{$data.editor.active.id}' } },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '远程下发', description: '可加载同源 /api/schemas 或其他可信来源的 schema 文档。' },
+        children: [
+          {
+            type: 'text-field',
+            props: {
+              label: 'Schema 文档地址',
+              value: '/api/schemas',
+              hint: '提交后校验版本与所有页面结构，失败不会覆盖现有配置。',
+            },
+            on: { commit: { type: 'load-schema-remote', to: '{$event.value}' } },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const pageSchemas: PageSchema[] = [
+  homePage,
+  searchPage,
+  detailPage,
+  playPage,
+  libraryPage,
+  editorPage,
+  settingsPage,
+];
+
+export function getPageSchema(id: string): PageSchema | undefined {
+  return pageSchemas.find((page) => page.id === id || page.route === id);
+}

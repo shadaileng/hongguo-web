@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { SchemaNode } from '../src/types.js';
+import { pageSchemas } from '../src/pages.js';
+
+function findButton(nodes: readonly SchemaNode[] | undefined, label: string): SchemaNode | null {
+  for (const node of nodes ?? []) {
+    if (node.type === 'button' && node.props?.label === label) return node;
+    const found = findButton(node.children as readonly SchemaNode[] | undefined, label);
+    if (found) return found;
+  }
+  return null;
+}
+
+test('detail page 返回发现 navigates home instead of using history back', () => {
+  const detail = pageSchemas.find((page) => page.id === 'detail');
+  assert.ok(detail, 'detail page exists');
+
+  const button = findButton(detail.layout.children as SchemaNode[], '返回发现');
+  assert.ok(button, 'button exists');
+  assert.deepEqual(button.on?.click, { type: 'navigate', to: '/' });
+});

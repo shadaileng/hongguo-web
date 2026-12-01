@@ -1,0 +1,96 @@
+# BFF 播放结果缓存方案
+
+> **本页信息**
+>
+> | 项目 | 内容 |
+> |------|------|
+> | 文档编号 | 12 |
+> | 文档版本 | v1.1.0 |
+> | 文档状态 | 🏁 已完成 |
+> | 最后更新 | 2026-12-01 |
+> | 对应功能/内容 | 在 BFF 包装层缓存已解析的播放结果，减少整页刷新后的重复 SDK 解码 |
+>
+> **变更历史**
+>
+> | 日期 | 版本 | 说明 |
+> |------|:----:|------|
+> | 2026-12-01 | v1.1.0 | 实施完成：BFF 播放缓存 45s/64 条，forceRefresh 生效 |
+> | 2026-12-01 | v1.0.0 | 初版：设计 BFF 播放结果缓存与失效策略 |
+>
+> **关联文档**：[原项目移植进度跟踪](../references/02-原项目移植进度跟踪.md) · [播放取源顺序优化方案](./10-播放取源顺序优化方案.md) · [Python 解码 Sidecar 方案](./05-Python解码Sidecar方案.md) · [总体架构与模块划分](../architecture/01-总体架构与模块划分.md) · [本地开发与运行](../guides/01-本地开发与运行.md)
+
+## 1. 背景
+
+- 前端 `usePlayStore` 已按 vid 缓存播放结果，SPA 内重复进入播放页不会重复请求。
+- BFF 包装层在整页刷新（store 清空）后仍会重新走 SDK 解码（约 3.3 秒）。
+- core 的 `HongguoService` 有 `PLAY_CACHE_TTL_MS = 45s` 缓存，但 BFF 包装层先行返回，未用到该缓存。
+
+## 2. 目标与范围
+
+- **目标**：在 BFF 包装层增加短 TTL 的播放结果缓存，让刷新后的重复请求直接命中，保持错误降级语义不变。
+- **不包含**：
+  - 持久化缓存（仅进程内存）
+  - 修改前端 store 或媒体代理
+  - 改变取源顺序
+
+## 3. 设计
+
+### 3.1 缓存键与 TTL
+
+- 键：`${vid}|${quality}`（quality 已规范化为 auto/1080p/720p/540p/480p/360p）
+- TTL：45 秒，与 core `PLAY_CACHE_TTL_MS` 一致
+- 只缓存成功结果；失败/降级结果不缓存
+- `query.forceRefresh === true` 时跳过读取并强制刷新缓存
+
+### 3.2 实现位置
+
+`apps/server/src/signed-playback.ts`：
+
+```ts
+interface CachedPlaySource { source: PlaySource; expiresAt: number; }
+const playCache = new Map<string, CachedPlaySource>();
+```
+
+在 `getPlaySource()` 开头检查缓存；每条成功路径写入；超过 64 条时清理最旧条目。
+
+### 3.3 媒体代理 token
+
+缓存的 `PlaySource.url` 是 `/api/media/<token>`，token 由 media proxy 注册，TTL 5 分钟，长于播放缓存 45 秒，安全。缓存命中不重复注册新 token。
+
+## 4. 实施步骤
+
+- [x] 1. 在 BFF 包装层加入播放缓存与 `forceRefresh` 语义
+- [x] 2. 验证：首次请求走 SDK，45 秒内第二次请求不再触发解码日志
+- [x] 3. 验证：`forceRefresh=1` 会重新解析
+- [x] 4. 测试与构建验证
+- [x] 5. 文档：本方案改 🏁，同步跟踪表与指南
+
+### 4.1 实施记录（2026-12-01）
+
+- `signed-playback.ts`：按 `vid|quality` 缓存成功播放结果，TTL 45 秒、上限 64 条；`forceRefresh` 跳过读取并刷新
+- 真实联调：首次 4315ms → 第二次 0ms → `forceRefresh` 2035ms
+- 只缓存成功结果；失败仍按 SDK → V5 → 公开 fallback 降级
+- 测试与构建：`pnpm test` 95/95；`typecheck` / `build` 通过
+
+## 5. 验收标准
+
+- [x] 同一 vid + quality 在 45 秒内第二次 `/api/play` 不再调用 Python 解码器
+- [x] `forceRefresh=1` 强制重新解析
+- [x] 缓存只存成功结果；失败仍按原链路降级，无 5xx
+- [x] `pnpm test` / `typecheck` / `build` / `docs:build` 全绿
+
+## 6. 风险与回退
+
+| 风险 | 处理 |
+|------|------|
+| 缓存的媒体 token 过期 | token TTL 5 分钟 > 缓存 45 秒；若代理返回 404，前端可 `forceRefresh` |
+| 上游片源 URL 提前失效 | 短 TTL + forceRefresh 手动刷新 |
+| 内存增长 | Map 上限 64 条，超出清理最旧 |
+
+## 7. 关联文档
+
+- [播放取源顺序优化方案](./10-播放取源顺序优化方案.md)
+- [Python 解码 Sidecar 方案](./05-Python解码Sidecar方案.md)
+- [原项目移植进度跟踪](../references/02-原项目移植进度跟踪.md)
+- [总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
+- [本地开发与运行](../guides/01-本地开发与运行.md)

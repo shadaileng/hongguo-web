@@ -1,0 +1,178 @@
+import type { DataSourceRegistry } from '@hongguo/schema';
+import { parseSeasonTitle } from '@hongguo/core';
+import { pinia } from '../stores/pinia';
+import { useCatalogStore } from '../stores/catalog';
+import { useSearchStore } from '../stores/search';
+import { useDetailStore } from '../stores/detail';
+import { usePlayStore } from '../stores/play';
+import { useSettingsStore } from '../stores/settings';
+import { useSequelStore } from '../stores/sequels';
+import { getApi } from '../services/client';
+import { useLibraryStore } from '../stores/library';
+import { useSchemaEditorStore } from '../stores/schema-editor';
+
+function text(value: unknown, fallback = ''): string {
+  return value === undefined || value === null ? fallback : String(value);
+}
+
+function number(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Named data sources referenced by page schemas. Adding a page capability means
+ * registering one function here, not editing a page component.
+ */
+export const dataSources: DataSourceRegistry = {
+  'catalog.list': (params) =>
+    useCatalogStore(pinia).load({
+      category: text(params.category, 'real-drama'),
+      genre: text(params.genre),
+      page: number(params.page, 1),
+      forceRefresh: Boolean(params.forceRefresh),
+      source: text(params.source, 'hongguo') as import('@hongguo/core').SourceId,
+    }),
+
+  'search.query': (params) =>
+    useSearchStore(pinia).run(
+      text(params.q),
+      number(params.page, 1),
+      text(params.source, 'hongguo') as import('@hongguo/core').SourceId,
+    ),
+
+  'detail.episodes': (params) =>
+    useDetailStore(pinia).load(
+      text(params.seriesId),
+      text(params.source, 'hongguo') as import('@hongguo/core').SourceId,
+    ),
+
+  'detail.episodeAt': async (params) => {
+    const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
+    const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
+    const vid = text(params.vid);
+    const episode = detail.episodes.find((item) => item.vid === vid);
+    return {
+      index: episode?.index ?? 0,
+      title: episode?.title ?? '',
+      total: detail.total,
+      webAvailable: episode?.webAvailable ?? null,
+    };
+  },
+
+  'catalog.newReleases': async () => {
+    const api = getApi();
+    const items = api.listNewReleases ? await api.listNewReleases() : [];
+    return { items };
+  },
+
+  'detail.sequels': async () => {
+    const store = useSequelStore(pinia);
+    return {
+      loading: store.loading,
+      error: store.error,
+      partial: store.result?.partial ?? false,
+      forSeries: store.seriesId,
+      searched: store.seriesId !== '',
+      items: (store.result?.results ?? []).map((item) => ({
+        seriesId: item.seriesId,
+        title: item.title,
+        cover: item.cover,
+        source: item.source,
+      })),
+      sameSeries: (() => {
+        const base = parseSeasonTitle(store.seriesTitle).base;
+        if (!base) return [];
+        return (store.result?.candidates ?? [])
+          .filter(
+            (item) =>
+              item.seriesId !== store.seriesId &&
+              parseSeasonTitle(item.title).base === base,
+          )
+          .slice(0, 12)
+          .map((item) => ({
+            seriesId: item.seriesId,
+            title: item.title,
+            cover: item.cover,
+            source: item.source,
+          }));
+      })(),
+    };
+  },
+
+  'play.source': async (params) => {
+    const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
+    const result = await usePlayStore(pinia).resolve({
+      seriesId: text(params.seriesId) || undefined,
+      vid: text(params.vid),
+      source,
+      forceRefresh: Boolean(params.forceRefresh),
+    });
+    const seriesId = text(params.seriesId);
+    if (seriesId) {
+      useLibraryStore(pinia).addHistory({
+        seriesId,
+        title: text(params.title) || seriesId,
+        cover: text(params.cover),
+        source,
+      });
+    }
+    return result;
+  },
+
+  'library.read': async () => {
+    const library = useLibraryStore(pinia);
+    return {
+      favorites: { items: [...library.favorites] },
+      history: { items: [...library.history] },
+    };
+  },
+
+  'library.updates': async () => {
+    const library = useLibraryStore(pinia);
+    return {
+      lastCheckAt: library.lastCheckAt,
+      items: library.favorites.slice(0, 20).map((item) => {
+        const update = library.updates[`hongguo:${item.seriesId}`]
+          ?? library.updates[`${item.tags[0] ?? 'hongguo'}:${item.seriesId}`];
+        return {
+          seriesId: item.seriesId,
+          title: item.title,
+          newEpisodes: update?.newEpisodes ?? 0,
+          sequels: update?.sequels ?? [],
+        };
+      }),
+    };
+  },
+
+  'editor.read': async () => {
+    const editor = useSchemaEditorStore(pinia);
+    return {
+      pages: {
+        items: ['home', 'search', 'detail', 'play', 'library', 'settings'].map((id) => ({
+          value: id,
+          label: id,
+        })),
+      },
+      active: {
+        id: editor.activeId,
+        overridden: Boolean(editor.overrides[editor.activeId]),
+        message: editor.lastMessage,
+        version: editor.version,
+        remoteVersion: editor.remoteVersion,
+      },
+      draft: editor.draft,
+    };
+  },
+
+  'settings.read': async () => useSettingsStore(pinia).snapshot,
+};
+
+export async function runDataSource(
+  id: string,
+  params: Record<string, unknown>,
+): Promise<unknown> {
+  const source = dataSources[id];
+  if (!source) throw new Error(`未注册的数据源：${id}`);
+  return source(params);
+}

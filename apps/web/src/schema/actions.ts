@@ -1,0 +1,162 @@
+import type { ComputedRef } from 'vue';
+import { useRouter } from 'vue-router';
+import type { SchemaAction } from '@hongguo/schema';
+import { pinia } from '../stores/pinia';
+import { useSettingsStore } from '../stores/settings';
+import { useLibraryStore } from '../stores/library';
+import { useSequelStore } from '../stores/sequels';
+import { useToastStore } from '../stores/toast';
+import { useSchemaEditorStore } from '../stores/schema-editor';
+import { resolveValue, type ActionDispatch, type RuntimeContext } from './runtime';
+
+function cleanQuery(query: Record<string, unknown> | undefined): Record<string, string> {
+  const output: Record<string, string> = {};
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === undefined || value === null || value === '') continue;
+    output[key] = String(value);
+  }
+  return output;
+}
+
+export function useSchemaActions(
+  reload: () => Promise<void>,
+  ctx: ComputedRef<RuntimeContext>,
+): ActionDispatch {
+  const router = useRouter();
+  const settings = useSettingsStore(pinia);
+  const library = useLibraryStore(pinia);
+  const schemaEditor = useSchemaEditorStore(pinia);
+  const toast = useToastStore(pinia);
+
+  return (action, event, scope = {}) => {
+    const list = Array.isArray(action) ? action : [action];
+    for (const item of list) {
+      const merged = { ...scope, event };
+      switch (item.type) {
+        case 'navigate': {
+          const path = resolveValue<string>(item.to ?? '/', merged, ctx.value) || '/';
+          const query = cleanQuery(resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value));
+          void router.push({ path, query });
+          break;
+        }
+        case 'search': {
+          const raw =
+            typeof event === 'string'
+              ? event
+              : (event as { value?: unknown; q?: unknown } | undefined)?.value ??
+                (event as { q?: unknown } | undefined)?.q ??
+                '';
+          const q = String(raw ?? '').trim();
+          void router.push({ path: '/search', query: q ? { q } : {} });
+          break;
+        }
+        case 'play': {
+          const payload = event as { seriesId?: unknown; vid?: unknown } | undefined;
+          const seriesId = String(payload?.seriesId ?? scope.seriesId ?? '');
+          const vid = String(payload?.vid ?? '');
+          if (seriesId && vid) void router.push(`/play/${seriesId}/${vid}`);
+          break;
+        }
+        case 'set': {
+          const value = resolveValue(item.value, merged, ctx.value);
+          settings.setPath(item.key ?? '', value);
+          break;
+        }
+        case 'refresh':
+          void reload();
+          break;
+        case 'favorite': {
+          const seriesId = String(resolveValue(item.to, merged, ctx.value) ?? '');
+          if (!seriesId) break;
+          const payload = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const existed = library.favorites.some((item) => item.seriesId === seriesId);
+          library.toggleFavorite({
+            seriesId,
+            title: String(payload.title ?? ''),
+            cover: String(payload.cover ?? ''),
+            source: settings.source,
+          });
+          toast.success(existed ? '已取消收藏' : '已加入收藏');
+          break;
+        }
+        case 'find-sequels': {
+          const payload = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const seriesId = String(payload.seriesId ?? scope.seriesId ?? '');
+          const title = String(payload.title ?? '');
+          if (seriesId && title) {
+            const store = useSequelStore(pinia);
+            // Show immediate feedback before the network request starts.
+            store.seriesId = seriesId;
+            store.loading = true;
+            store.error = null;
+            store.result = null;
+            void reload();
+            void store
+              .find(seriesId, title, settings.source)
+              .then(() => {
+                const count = store.result?.results.length ?? 0;
+                if (store.error) toast.error(store.error);
+                else if (count === 0) toast.info('未找到同系列后续季');
+                else if (store.result?.partial) toast.info(`找到 ${count} 个后续季，部分补搜未完成`);
+                else toast.success(`找到 ${count} 个后续季`);
+              })
+              .finally(() => reload());
+          }
+          break;
+        }
+        case 'check-updates': {
+          const force = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value).force === true;
+          void library
+            .checkUpdates(force)
+            .then((summary) => {
+              if (summary.updated === 0 && summary.sequels === 0) toast.info('暂无更新');
+              else toast.success(`发现 ${summary.updated} 部更新、${summary.sequels} 个新季`);
+            })
+            .catch(() => toast.error('更新检查失败'))
+            .finally(() => reload());
+          break;
+        }
+        case 'select-schema': {
+          const id = String(resolveValue(item.to, merged, ctx.value) ?? '');
+          if (id) {
+            schemaEditor.select(id);
+            void reload();
+          }
+          break;
+        }
+        case 'draft-schema': {
+          const raw = typeof event === 'string' ? event : (event as { value?: unknown })?.value;
+          schemaEditor.setDraft(String(raw ?? ''));
+          break;
+        }
+        case 'save-schema': {
+          schemaEditor.save(schemaEditor.activeId, schemaEditor.draft);
+          toast.success('页面布局已保存');
+          void reload();
+          break;
+        }
+        case 'reset-schema': {
+          schemaEditor.remove(schemaEditor.activeId);
+          schemaEditor.select(schemaEditor.activeId);
+          toast.info('已恢复默认页面布局');
+          void reload();
+          break;
+        }
+        case 'load-schema-remote': {
+          const raw = resolveValue(item.to, merged, ctx.value);
+          void schemaEditor
+            .loadRemote(String(raw ?? ''))
+            .then((ok) => {
+              if (ok) toast.success('远程页面已加载');
+              else toast.error('远程页面加载失败');
+            })
+            .finally(() => reload());
+          break;
+        }
+        case 'back':
+          router.back();
+          break;
+      }
+    }
+  };
+}

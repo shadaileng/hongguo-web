@@ -1,0 +1,193 @@
+import { randomUUID } from 'node:crypto';
+import { isPublicMediaUrl } from '@hongguo/core';
+import { deriveContentKey } from './content-key.js';
+import { decryptMp4Buffer } from './mp4.js';
+
+const MEDIA_HOST = /(?:^|\.)(?:qznovelvod|fqnovelvod|douyinvod)\.com$/i;
+const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
+const DEFAULT_TTL_MS = 5 * 60 * 1000;
+
+export interface MediaSource {
+  url: string;
+  /** Raw spade_a token; null means the media is already cleartext. */
+  spadeA: string | null;
+  /** Optional SDK User-Agent required by some CDN edges. Bounded by register(). */
+  userAgent?: string;
+}
+
+export interface MediaFetchResult {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+export type MediaFetcher = (
+  url: string,
+  init: { headers: Record<string, string>; signal?: AbortSignal },
+) => Promise<MediaFetchResult>;
+
+export interface MediaResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+export interface MediaProxyOptions {
+  fetcher?: MediaFetcher;
+  maxBytes?: number;
+  ttlMs?: number;
+  now?: () => number;
+}
+
+export interface MediaProxy {
+  /** Registers a validated media source and returns an opaque, short-lived token. */
+  register(source: MediaSource): string;
+  /** Returns the registered source for a token, or null. */
+  resolve(token: string): MediaSource | null;
+  /** Serves a full or Range request for a token. */
+  serve(token: string, rangeHeader?: string, signal?: AbortSignal): Promise<MediaResponse>;
+  clear(): void;
+}
+
+const defaultFetcher: MediaFetcher = async (url, init) => {
+  const response = await fetch(url, { headers: init.headers, redirect: 'manual', signal: init.signal });
+  return {
+    status: response.status,
+    headers: Object.fromEntries(response.headers.entries()),
+    body: Buffer.from(await response.arrayBuffer()),
+  };
+};
+
+function isValidMediaUrl(value: unknown): value is string {
+  if (!isPublicMediaUrl(value)) return false;
+  try {
+    const url = new URL(String(value));
+    return url.protocol === 'https:' && MEDIA_HOST.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+interface Range {
+  start: number;
+  end: number;
+}
+
+function parseRange(header: string | undefined, length: number): Range | null | 'invalid' {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || (!match[1] && !match[2])) return 'invalid';
+  if (!match[1]) {
+    const suffix = Number(match[2]);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return 'invalid';
+    return { start: Math.max(0, length - suffix), end: length - 1 };
+  }
+  const start = Number(match[1]);
+  const end = match[2] ? Number(match[2]) : length - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= length) {
+    return 'invalid';
+  }
+  return { start, end: Math.min(end, length - 1) };
+}
+
+/**
+ * Range-capable media proxy. Downloads a registered source once, decrypts it
+ * in memory (when a spade_a token is present) and serves byte ranges from the
+ * decrypted buffer. The CDN URL and key never leave the BFF.
+ */
+export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
+  const fetcher = options.fetcher ?? defaultFetcher;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  const now = options.now ?? Date.now;
+  const sources = new Map<string, MediaSource>();
+  const cache = new Map<string, { buffer: Buffer; expiresAt: number }>();
+
+  async function decrypted(token: string, source: MediaSource, signal?: AbortSignal): Promise<Buffer> {
+    const cached = cache.get(token);
+    if (cached && cached.expiresAt > now()) return cached.buffer;
+    if (!isValidMediaUrl(source.url)) throw new Error('BLOCKED');
+
+    const headers: Record<string, string> = { Range: 'bytes=0-', Accept: 'video/mp4' };
+    if (source.userAgent) headers['User-Agent'] = source.userAgent;
+    const response = await fetcher(source.url, { headers, signal });
+    if (response.status !== 200 && response.status !== 206) throw new Error(`HTTP_${response.status}`);
+    const declared = Number(response.headers['content-length'] ?? 0);
+    if (Number.isFinite(declared) && declared > maxBytes) throw new Error('MEDIA_TOO_LARGE');
+    if (response.body.length > maxBytes) throw new Error('MEDIA_TOO_LARGE');
+
+    let buffer = response.body;
+    if (source.spadeA) {
+      const key = deriveContentKey(source.spadeA);
+      if (!key) throw new Error('INVALID_CONTENT_KEY');
+      buffer = decryptMp4Buffer(buffer, key);
+    }
+    if (buffer.length > maxBytes) throw new Error('MEDIA_TOO_LARGE');
+    cache.set(token, { buffer, expiresAt: now() + ttlMs });
+    return buffer;
+  }
+
+  return {
+    register(source: MediaSource): string {
+      if (!isValidMediaUrl(source.url)) throw new Error('BLOCKED');
+      const userAgent = source.userAgent?.trim();
+      if (userAgent && (userAgent.length > 512 || /[\r\n]/.test(userAgent))) {
+        throw new Error('BLOCKED');
+      }
+      const token = randomUUID();
+      sources.set(
+        token,
+        Object.freeze({ url: source.url, spadeA: source.spadeA, ...(userAgent ? { userAgent } : {}) }),
+      );
+      return token;
+    },
+    resolve(token: string): MediaSource | null {
+      return sources.get(token) ?? null;
+    },
+    async serve(token: string, rangeHeader?: string, signal?: AbortSignal): Promise<MediaResponse> {
+      const source = sources.get(token);
+      if (!source) return { status: 404, headers: {}, body: Buffer.alloc(0) };
+      let buffer: Buffer;
+      try {
+        buffer = await decrypted(token, source, signal);
+      } catch (error) {
+        const code = error instanceof Error ? error.message : 'MEDIA_FETCH_FAILED';
+        return {
+          status: code === 'BLOCKED' ? 400 : code.startsWith('HTTP_') ? 502 : 502,
+          headers: {},
+          body: Buffer.from(JSON.stringify({ error: { message: code, kind: 'upstream' } })),
+        };
+      }
+      const range = parseRange(rangeHeader, buffer.length);
+      if (range === 'invalid') {
+        return {
+          status: 416,
+          headers: { 'Content-Range': `bytes */${buffer.length}` },
+          body: Buffer.alloc(0),
+        };
+      }
+      const base = {
+        'Accept-Ranges': 'bytes',
+        'Content-Type': 'video/mp4',
+        'Cache-Control': 'private, max-age=60',
+      };
+      if (!range) {
+        return { status: 200, headers: { ...base, 'Content-Length': String(buffer.length) }, body: buffer };
+      }
+      const body = buffer.subarray(range.start, range.end + 1);
+      return {
+        status: 206,
+        headers: {
+          ...base,
+          'Content-Length': String(body.length),
+          'Content-Range': `bytes ${range.start}-${range.end}/${buffer.length}`,
+        },
+        body,
+      };
+    },
+    clear(): void {
+      sources.clear();
+      cache.clear();
+    },
+  };
+}

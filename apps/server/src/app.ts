@@ -1,0 +1,318 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import {
+  EXTERNAL_SOURCE_HOSTS,
+  SITE_ORIGIN,
+  HongguoError,
+  createConsoleLogger,
+  createNodeHongguoClient,
+  type CachePort,
+  type CatalogQuery,
+  type DetailQuery,
+  type HongguoApi,
+  type PlayQuery,
+  type SearchQuery,
+} from '@hongguo/core/node';
+import { SCHEMA_VERSION, pageSchemas } from '@hongguo/schema';
+import { createSignedPlaybackBridge } from './signed-playback.js';
+import type { PythonDecoder } from './python-decoder.js';
+
+export interface AppOptions {
+  api?: HongguoApi;
+  allowedOrigins?: string[];
+  enableRateLimit?: boolean;
+  signedPlaybackEnabled?: boolean;
+  pythonDecoderEnabled?: boolean;
+  pythonBin?: string;
+  cache?: CachePort;
+}
+
+export interface AppContext {
+  app: express.Express;
+  api: HongguoApi;
+  pythonDecoder?: PythonDecoder;
+}
+
+const logger = createConsoleLogger('[bff]');
+
+function asyncHandler(
+  handler: (req: Request, res: Response) => Promise<void>,
+): (req: Request, res: Response, next: NextFunction) => void {
+  return (req, res, next) => {
+    handler(req, res).catch(next);
+  };
+}
+
+function flag(value: unknown): boolean {
+  return value === '1' || value === 'true';
+}
+
+function rateLimiter(windowMs = 60_000, max = 180) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const now = Date.now();
+    const key = req.ip ?? 'unknown';
+    const entry = hits.get(key);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      res.status(429).json({ error: { message: '请求过于频繁，请稍后重试', kind: 'upstream' } });
+      return;
+    }
+    next();
+  };
+}
+
+export function createApp(options: AppOptions = {}): AppContext {
+  const signed = createSignedPlaybackBridge({
+    enabled: options.signedPlaybackEnabled !== false,
+    warn: (message) => logger.warn(message),
+    pythonDecoderEnabled: options.pythonDecoderEnabled,
+    pythonBin: options.pythonBin,
+  });
+  const baseApi =
+    options.api ??
+    createNodeHongguoClient({
+      logger,
+      cache: options.cache,
+      allowedHosts: [new URL(SITE_ORIGIN).hostname, ...EXTERNAL_SOURCE_HOSTS],
+      episodeListPort: signed.episodeListPort,
+    });
+  const api = signed.wrap(baseApi);
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use(
+    cors({
+      origin: options.allowedOrigins && options.allowedOrigins.length > 0 ? options.allowedOrigins : true,
+      methods: ['GET', 'OPTIONS'],
+    }),
+  );
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+  app.use(express.json({ limit: '32kb' }));
+
+  // Range-capable decrypting media proxy. Registered before the API router so
+  // media downloads are not counted by the JSON API rate limiter.
+  if (signed.mediaProxy) {
+    app.get(
+      '/api/media/:token',
+      asyncHandler(async (req, res) => {
+        const response = await signed.mediaProxy!.serve(
+          String(req.params.token ?? ''),
+          req.headers.range ? String(req.headers.range) : undefined,
+        );
+        for (const [name, value] of Object.entries(response.headers)) res.setHeader(name, value);
+        res.status(response.status).end(response.body);
+      }),
+    );
+  }
+
+  const apiRouter = express.Router();
+  if (options.enableRateLimit !== false) apiRouter.use(rateLimiter());
+
+  apiRouter.get('/health', (_req, res) => {
+    res.json({ ok: true, mode: 'bff', time: new Date().toISOString() });
+  });
+
+  apiRouter.get('/config', (_req, res) => {
+    res.json({
+      mode: 'bff',
+      site: 'hongguoduanju.com',
+      categories: ['real-drama', 'comic-drama', 'ai-drama'],
+      rankings: ['hot-drama', 'hot-real-drama', 'hot-comic-drama', 'hot-ai-drama'],
+      signedPlayback: signed.enabled,
+      pythonDecoder: signed.pythonDecoder?.enabled ?? false,
+    });
+  });
+
+  apiRouter.get('/schemas', (_req, res) => {
+    res.json({ version: SCHEMA_VERSION, pages: pageSchemas });
+  });
+
+  apiRouter.get(
+    '/catalog',
+    asyncHandler(async (req, res) => {
+      const category = String(req.query.category ?? 'real-drama');
+      const genre = String(req.query.genre ?? '');
+      const page = Number(req.query.page ?? 1);
+      const source = req.query.source ? String(req.query.source) : undefined;
+      const result = await api.listCatalog({
+        category,
+        genre,
+        page,
+        source: source as CatalogQuery['source'],
+        forceRefresh: flag(req.query.refresh),
+      });
+      res.json(result);
+    }),
+  );
+
+  apiRouter.get(
+    '/search',
+    asyncHandler(async (req, res) => {
+      const keyword = String(req.query.q ?? '').trim();
+      if (!keyword) {
+        throw new HongguoError('缺少搜索关键词 q', 'input');
+      }
+      const page = Number(req.query.page ?? 1);
+      const source = req.query.source ? String(req.query.source) : undefined;
+      const result = await api.search(keyword, {
+        page,
+        source: source as SearchQuery['source'],
+        forceRefresh: flag(req.query.refresh),
+      });
+      res.json(result);
+    }),
+  );
+
+  apiRouter.get(
+    '/detail/:seriesId',
+    asyncHandler(async (req, res) => {
+      const result = await api.getDetail(String(req.params.seriesId ?? ''), {
+        source: req.query.source ? String(req.query.source) as DetailQuery['source'] : undefined,
+        forceRefresh: flag(req.query.refresh),
+      });
+      res.json(result);
+    }),
+  );
+
+  apiRouter.get(
+    '/new-releases',
+    asyncHandler(async (_req, res) => {
+      res.json(api.listNewReleases ? await api.listNewReleases() : []);
+    }),
+  );
+
+  apiRouter.get(
+    '/suggest',
+    asyncHandler(async (req, res) => {
+      const query = String(req.query.q ?? '').trim();
+      if (!query) {
+        res.json([]);
+        return;
+      }
+      if (!api.suggest) {
+        res.json([]);
+        return;
+      }
+      res.json(await api.suggest(query));
+    }),
+  );
+
+  apiRouter.get(
+    '/series/search',
+    asyncHandler(async (req, res) => {
+      const keyword = String(req.query.q ?? '').trim();
+      if (!keyword) throw new HongguoError('缺少搜索关键词 q', 'input');
+      const afterSeason = req.query.afterSeason ? Number(req.query.afterSeason) : undefined;
+      if (!api.searchSeries) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
+      const result = await api.searchSeries(keyword, {
+        afterSeason: Number.isSafeInteger(afterSeason) ? afterSeason ?? undefined : undefined,
+        page: Number(req.query.page ?? 1),
+        source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
+        forceRefresh: flag(req.query.refresh),
+      });
+      res.json(result);
+    }),
+  );
+
+  apiRouter.get(
+    '/series/sequels/:seriesId',
+    asyncHandler(async (req, res) => {
+      const seriesId = String(req.params.seriesId ?? '');
+      const title = String(req.query.title ?? '');
+      if (!seriesId || !title) throw new HongguoError('缺少剧集 ID 或剧名', 'input');
+      if (!api.findSequels) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
+      const result = await api.findSequels(
+        { seriesId, title },
+        {
+          query: {
+            source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
+            forceRefresh: flag(req.query.refresh),
+          },
+        },
+      );
+      res.json(result);
+    }),
+  );
+
+  apiRouter.get(
+    '/play',
+    asyncHandler(async (req, res) => {
+      const vid = String(req.query.vid ?? '').trim();
+      if (!vid) throw new HongguoError('缺少分集视频 ID vid', 'input');
+      const seriesId = req.query.seriesId ? String(req.query.seriesId) : undefined;
+      const quality = req.query.quality ? String(req.query.quality) : undefined;
+      const result = await api.getPlaySource({
+        vid,
+        seriesId,
+        quality,
+        source: req.query.source ? String(req.query.source) as PlayQuery['source'] : undefined,
+        forceRefresh: flag(req.query.refresh),
+      });
+      res.json(result);
+    }),
+  );
+
+  app.use('/api', apiRouter);
+
+  // Serve the built web app when present (single-process deployment).
+  const webDist = path.resolve(fileURLToPath(new URL('../../web/dist', import.meta.url)));
+  if (existsSync(webDist)) {
+    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(webDist, 'index.html'));
+    });
+  }
+
+  app.use((req, res) => {
+    res.status(404).json({ error: { message: `未找到接口：${req.path}`, kind: 'not-found' } });
+  });
+
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const normalized =
+      error instanceof HongguoError
+        ? error
+        : new HongguoError(
+            error instanceof Error ? error.message : '服务器内部错误',
+            'upstream',
+            { cause: error },
+          );
+    const status =
+      normalized.kind === 'input' || normalized.kind === 'blocked'
+        ? 400
+        : normalized.kind === 'not-found'
+          ? 404
+          : normalized.kind === 'preview-only'
+            ? 409
+            : normalized.kind === 'timeout'
+              ? 504
+              : 502;
+    if (status >= 500) logger.warn(`${normalized.kind}: ${normalized.message}`);
+    res.status(status).json({
+      error: {
+        message: normalized.message,
+        kind: normalized.kind,
+        retryable: normalized.retryable,
+      },
+    });
+  });
+
+  return { app, api, pythonDecoder: signed.pythonDecoder };
+}

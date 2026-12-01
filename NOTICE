@@ -1,0 +1,31 @@
+hongguo-web
+===========
+
+This project is a clean re-implementation of the data-extraction and playback
+resolution logic found in the open-source project:
+
+    hongguo-drama
+    https://github.com/jackotom/hongguo-drama
+    Licensed under the GNU General Public License v3.0 (GPL-3.0-only)
+
+Portions of this project (page-data parsing, search response normalisation,
+episode/play URL resolution, request guards and the pure-JavaScript SM3
+implementation) are derived from the original project's `src/native/`
+directory and remain under GPL-3.0-only.
+
+`packages/signing/src/search-crypto.ts` ports App search signing primitives
+(Gorgon / Medusa / hashF13 / AesV3 / branch selection) from the original
+project's `src/native/app-source.js` (GPL-3.0-only).
+
+The `services/python-decoder/` directory vendors `resolve_cli.py` and the
+`phone_account/` modules from the original project's
+`scripts/sdk-playback/` directory (GPL-3.0-only). They are used as a local
+stdio decode sidecar and are redistributed under the same GPL-3.0-only license.
+
+The original project is in no way affiliated with this re-implementation.
+"红果短剧" and any related trademarks belong to their respective owners.
+This project does not host, store or redistribute any video content; it only
+resolves publicly reachable URLs at runtime for personal use.
+
+Because this project is a derivative work of GPL-3.0 code, the whole project is
+distributed under the GNU General Public License v3.0. See the LICENSE file.

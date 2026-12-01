@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+  - apps/*
+
+# pnpm >= 11 requires explicit approval for dependency install scripts.
+# esbuild downloads its platform binary; vue-demi selects the Vue 3 build.
+allowBuilds:
+  esbuild: true
+  vue-demi: true

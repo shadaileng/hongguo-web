@@ -1,0 +1,77 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
+import { appNav } from '@hongguo/schema';
+import { useSettingsStore } from './stores/settings';
+import ToastHost from './components/ui/ToastHost.vue';
+
+const settings = useSettingsStore();
+const route = useRoute();
+
+function isActive(to: string): boolean {
+  return to === '/' ? route.path === '/' : route.path.startsWith(to);
+}
+
+const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直连模式'));
+</script>
+
+<template>
+  <div class="flex min-h-screen flex-col">
+    <header class="sticky top-0 z-30 border-b border-line bg-app">
+      <div class="mx-auto flex w-full max-w-7xl items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <RouterLink to="/" class="focus-ring flex items-center gap-2 rounded-xl">
+          <span
+            class="grid h-9 w-9 place-items-center rounded-xl bg-accent text-base font-semibold text-white shadow-glow"
+          >
+            果
+          </span>
+          <span class="text-lg font-semibold tracking-tight">
+            红果短剧 <span class="text-muted">Web</span>
+          </span>
+        </RouterLink>
+
+        <nav class="ml-auto flex items-center gap-1">
+          <RouterLink
+            v-for="item in appNav"
+            :key="item.to"
+            :to="item.to"
+            class="focus-ring rounded-full px-3 py-1.5 text-sm font-medium transition"
+            :class="
+              isActive(item.to)
+                ? 'bg-accent-soft text-accent-strong'
+                : 'text-muted hover:bg-surface-2 hover:text-ink'
+            "
+          >
+            {{ item.label }}
+          </RouterLink>
+        </nav>
+
+        <span
+          class="hidden rounded-full border border-line px-3 py-1 text-xs text-muted sm:inline-flex"
+        >
+          {{ modeLabel }}
+        </span>
+      </div>
+    </header>
+
+    <div class="flex-1">
+      <RouterView />
+    </div>
+
+    <footer class="border-t border-line py-8 text-center text-xs leading-6 text-muted">
+      仅用于个人学习研究 · 不存储、不转发任何视频内容 · 内容版权归原权利方所有
+      <br />
+      代码以 GPL-3.0 发布，核心逻辑来源于
+      <a
+        class="underline decoration-dotted underline-offset-2 hover:text-ink"
+        href="https://github.com/jackotom/hongguo-drama"
+        target="_blank"
+        rel="noreferrer"
+      >
+        hongguo-drama
+      </a>
+    </footer>
+
+    <ToastHost />
+  </div>
+</template>

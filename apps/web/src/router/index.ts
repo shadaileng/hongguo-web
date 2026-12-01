@@ -1,0 +1,21 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import SchemaPage from '../components/SchemaPage.vue';
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    { path: '/', name: 'home', component: SchemaPage, props: { schemaId: 'home' } },
+    { path: '/search', name: 'search', component: SchemaPage, props: { schemaId: 'search' } },
+    { path: '/detail/:id', name: 'detail', component: SchemaPage, props: { schemaId: 'detail' } },
+    { path: '/play/:id/:vid', name: 'play', component: SchemaPage, props: { schemaId: 'play' } },
+    { path: '/library', name: 'library', component: SchemaPage, props: { schemaId: 'library' } },
+    { path: '/editor', name: 'editor', component: SchemaPage, props: { schemaId: 'editor' } },
+    { path: '/settings', name: 'settings', component: SchemaPage, props: { schemaId: 'settings' } },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+  scrollBehavior(_to, _from, savedPosition) {
+    return savedPosition ?? { top: 0 };
+  },
+});
+
+export default router;

@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- 完整的 `@hongguo/core` 取数核心：官网目录/榜单/搜索/详情/分集解析、令牌 ID 兼容、App 分集详情与搜索联想、续作查找、近期上新。
+- `@hongguo/signing` Node 签名包：设备注册与轮换、V5/Argus/Ladon 签名、Gorgon/Medusa、CENC 解密与 Range 媒体代理。
+- Python 解码 sidecar：官方 SDK 摘要协议，全剧集 1080p 取源，stdio JSON 行协议且不监听端口。
+- Schema 驱动的 Vue 3 Web 应用与 Express BFF：选集、播放、清晰度、收藏/历史、追剧更新检查、全局 Toast、搜索联想与近期上新区块。
+- 搜索与播放容错：官网搜索失败降级 App 签名搜索；SDK 优先取源 + V5 后备 + 公开 fallback；BFF 播放结果缓存。
+- 跨平台一键启动/停止脚本与进程清理（`pnpm dev` / `pnpm start` / `pnpm stop`）。
+- 端到端验收脚本与完整 VitePress 文档体系（方案、指南、参考、长期跟踪、交付报告）。
+
+## [0.1.0] - 2026-11-27
+
+### Added
+
+- 初始项目脚手架与基础模块划分。
