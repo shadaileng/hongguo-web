@@ -66,21 +66,26 @@ export const dataSources: DataSourceRegistry = {
     return { items };
   },
 
-  'detail.sequels': async () => {
+  'detail.sequels': async (params) => {
     const store = useSequelStore(pinia);
+    const currentSeriesId = String(params?.seriesId ?? '');
+    // The sequel store is global; only show results for the drama currently on
+    // screen, otherwise results from a previously searched drama leak in.
+    const matches = Boolean(currentSeriesId) && store.seriesId === currentSeriesId;
     return {
-      loading: store.loading,
-      error: store.error,
-      partial: store.result?.partial ?? false,
-      forSeries: store.seriesId,
-      searched: store.seriesId !== '',
-      items: (store.result?.results ?? []).map((item) => ({
+      loading: matches && store.loading,
+      error: matches ? store.error : null,
+      partial: matches && (store.result?.partial ?? false),
+      forSeries: matches ? store.seriesId : '',
+      searched: matches,
+      items: !matches ? [] : (store.result?.results ?? []).map((item) => ({
         seriesId: item.seriesId,
         title: item.title,
         cover: item.cover,
         source: item.source,
       })),
       sameSeries: (() => {
+        if (!matches) return [];
         const base = parseSeasonTitle(store.seriesTitle).base;
         if (!base) return [];
         return (store.result?.candidates ?? [])

@@ -177,7 +177,7 @@ export const detailPage: PageSchema = {
       source: 'detail.episodes',
       params: { seriesId: '{$route.params.id}', source: '$settings.source' },
     },
-    { id: 'sequels', source: 'detail.sequels' },
+    { id: 'sequels', source: 'detail.sequels', params: { seriesId: '{$route.params.id}' } },
   ],
   layout: {
     type: 'page',

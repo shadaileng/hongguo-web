@@ -20,3 +20,13 @@ test('detail page 返回发现 navigates home instead of using history back', ()
   assert.ok(button, 'button exists');
   assert.deepEqual(button.on?.click, { type: 'navigate', to: '/' });
 });
+
+test('detail page binds sequels data source to the current route series', () => {
+  const detail = pageSchemas.find((page) => page.id === 'detail');
+  assert.ok(detail, 'detail page exists');
+
+  const spec = detail.data.find((item) => item.id === 'sequels');
+  assert.ok(spec, 'sequels data source exists');
+  assert.equal(spec.source, 'detail.sequels');
+  assert.deepEqual(spec.params, { seriesId: '{$route.params.id}' });
+});
