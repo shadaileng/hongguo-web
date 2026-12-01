@@ -17,6 +17,8 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   const settings = useSettingsStore(pinia);
   const state = reactive<PageDataState>({ loading: true, error: null, errorKind: null, data: {} });
   let token = 0;
+  /** 已至少成功渲染过一次后，后续切换（如 tab/query 变化）保留旧内容，避免整页闪骨架。 */
+  const hasRendered = reactive({ value: false });
 
   function buildContext(): RuntimeContext {
     return {
@@ -31,6 +33,9 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     };
   }
 
+  /** 非首次的「静默刷新」标志：保留旧内容，仅在顶部显示细进度条。 */
+  const updating = reactive({ value: false });
+
   async function reload(): Promise<void> {
     const current = ++token;
     const page = schema.value;
@@ -41,7 +46,13 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
       return;
     }
 
-    state.loading = true;
+    // 首次加载才整页骨架；后续重载入保留旧内容，仅显示「更新中」细条。
+    if (hasRendered.value) {
+      state.loading = false;
+      updating.value = true;
+    } else {
+      state.loading = true;
+    }
     state.error = null;
     state.errorKind = null;
     const ctx = buildContext();
@@ -78,6 +89,8 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     state.error = error;
     state.errorKind = errorKind;
     state.loading = false;
+    updating.value = false;
+    hasRendered.value = true;
   }
 
   onMounted(() => {
@@ -91,5 +104,5 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     },
   );
 
-  return { state, reload };
+  return { state, reload, hasRendered, updating };
 }
