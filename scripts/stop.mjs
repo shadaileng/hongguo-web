@@ -63,14 +63,22 @@ function posixTargets() {
 }
 
 async function killPid(pid) {
+  // A target that is already gone counts as stopped — keeps `pnpm stop`
+  // idempotent instead of failing on stale pidfile / port-scan entries.
+  const alive =
+    IS_WINDOWS
+      ? spawnSync('tasklist', ['//FI', `PID eq ${pid}`], { encoding: 'utf8' }).stdout
+          .includes(String(pid))
+      : spawnSync('kill', ['-0', String(pid)], { stdio: 'ignore' }).status === 0;
+  if (!alive) return true;
   if (IS_WINDOWS) {
     return spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }).status === 0;
   }
   const result = spawnSync('kill', ['-TERM', String(pid)], { stdio: 'ignore' });
   if (result.status !== 0) return false;
   await new Promise((resolve) => setTimeout(resolve, 600));
-  const alive = spawnSync('kill', ['-0', String(pid)], { stdio: 'ignore' }).status === 0;
-  if (alive) spawnSync('kill', ['-KILL', String(pid)], { stdio: 'ignore' });
+  const stillAlive = spawnSync('kill', ['-0', String(pid)], { stdio: 'ignore' }).status === 0;
+  if (stillAlive) spawnSync('kill', ['-KILL', String(pid)], { stdio: 'ignore' });
   return true;
 }
 
