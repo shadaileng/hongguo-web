@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.1] - 2026-12-01
+
+### Changed
+
+- 历史页卡片与首页 / 详情页剧集卡片视觉一致（竖版 2:3 封面、标题、标签）；播放时间标签叠加在封面右下角，单条移除 X 按钮 hover 显示。
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

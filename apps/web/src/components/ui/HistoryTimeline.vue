@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { parseSeasonTitle } from '@hongguo/core';
+import { computed, ref, watch } from 'vue';
 import type { ActionMap } from './types';
 
-interface TimelineItem {
+export interface TimelineItem {
   seriesId: string;
   title: string;
   cover: string;
   source: string;
   /** Added timestamp in milliseconds. */
   addedAt: number;
-  /** Whether the item appears in another drama's update info as a sequel. */
-  isSequel?: boolean;
+  /** Optional play time in milliseconds (duration of last episode). */
+  durationMs?: number;
+  /** Optional watched seconds on this entry. */
+  watchedMs?: number;
 }
 
-/** Group label buckets: "今天" / "昨天" / "更早". */
 type Bucket = 'today' | 'yesterday' | 'earlier';
 
 const props = withDefaults(
@@ -41,36 +41,44 @@ function bucketOf(addedAt: number): Bucket {
   return 'earlier';
 }
 
+/** "今天 14:05" / "昨天 22:31" / "2026-11-30". */
 function timeLabel(addedAt: number): string {
   if (!addedAt) return '';
-  const diffMs = Date.now() - addedAt;
-  if (diffMs < 60_000) return '刚刚';
-  if (diffMs < 3_600_000) return `${Math.floor(diffMs / 60_000)} 分钟前`;
-  if (diffMs < 86_400_000) return `${Math.floor(diffMs / 3_600_000)} 小时前`;
-  const label = bucketOf(addedAt);
-  if (label === 'today') {
-    const d = new Date(addedAt);
-    return `今天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
-  if (label === 'yesterday') {
-    const d = new Date(addedAt);
-    return `昨天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  }
   const d = new Date(addedAt);
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const bucket = bucketOf(addedAt);
+  if (bucket === 'today') return `今天 ${hh}:${mm}`;
+  if (bucket === 'yesterday') return `昨天 ${hh}:${mm}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function title(item: TimelineItem): string {
-  const base = parseSeasonTitle(item.title).base;
-  return base || item.title || '未命名短剧';
+/** "MM:SS" or "H:MM:SS". */
+function durationLabel(ms?: number): string {
+  if (!ms || ms <= 0) return '';
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+
+function watchedLabel(item: TimelineItem): string {
+  const watched = item.watchedMs ? durationLabel(item.watchedMs) : '';
+  if (watched) {
+    const total = item.durationMs ? durationLabel(item.durationMs) : '';
+    return total ? `${watched} / ${total}` : watched;
+  }
+  return item.durationMs ? `已看完 ${durationLabel(item.durationMs)}` : '';
 }
 
 const allItems = computed(() => {
-  const list = (props.items ?? [])
-    .map((item) => ({ ...item, seriesId: String(item.seriesId ?? '') }))
-    .filter((item) => item.seriesId);
+  const list = (props.items ?? []).map((item) => ({ ...item, seriesId: String(item.seriesId ?? '') }));
   const seen = new Set<string>();
   return list.filter((item) => {
+    if (!item.seriesId) return false;
     if (seen.has(item.seriesId)) return false;
     seen.add(item.seriesId);
     return true;
@@ -101,10 +109,22 @@ const groups = computed<BucketGroup[]>(() => {
 });
 
 const empty = computed(() => groups.value.length === 0);
+
+/** Per-card cover load failure, keyed by seriesId. */
+const failedCovers = ref<Record<string, boolean>>({});
+watch(
+  () => props.items,
+  () => {
+    failedCovers.value = {};
+  },
+);
+function markFailed(seriesId: string): void {
+  failedCovers.value[seriesId] = true;
+}
 </script>
 
 <template>
-  <div v-if="!empty" class="timeline flex flex-col gap-10">
+  <div v-if="!empty" class="flex flex-col gap-10">
     <section v-for="group in groups" :key="group.key" class="timeline-group flex gap-4">
       <div class="timeline-rail flex w-16 shrink-0 flex-col items-center">
         <span
@@ -115,45 +135,57 @@ const empty = computed(() => groups.value.length === 0);
         <span class="mt-2 text-xs text-muted">{{ group.label }}</span>
       </div>
 
-      <div class="grid flex-1 grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-        <button
+      <div class="grid flex-1 grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <article
           v-for="item in group.items"
           :key="item.seriesId"
-          type="button"
-          class="focus-ring group flex flex-col rounded-xl border border-line bg-surface p-2 text-left transition hover:border-accent/50"
-          :class="item.seriesId === activeSeriesId ? 'border-accent ring-2 ring-accent/40' : ''"
+          class="group relative cursor-pointer rounded-2xl focus-ring"
+          role="button"
+          tabindex="0"
+          :class="item.seriesId === activeSeriesId ? 'ring-2 ring-accent/40' : ''"
           @click="open(item)"
+          @keydown.enter.prevent="open(item)"
+          @keydown.space.prevent="open(item)"
         >
-          <div class="relative aspect-[2/1] overflow-hidden rounded-lg bg-black">
+          <div
+            class="relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-card transition duration-300 group-hover:-translate-y-1 group-hover:border-accent/40"
+          >
             <img
-              v-if="item.cover"
+              v-if="item.cover && !failedCovers[item.seriesId]"
               :src="item.cover"
               :alt="item.title"
-              class="h-full w-full object-cover"
+              class="aspect-[2/3] w-full object-cover transition duration-500 group-hover:scale-105"
               loading="lazy"
+              @error="markFailed(item.seriesId)"
             />
-            <span
-              class="absolute bottom-1 right-1 rounded bg-black/70 px-1 py-0.5 text-[10px] font-medium text-white"
+            <div
+              v-else
+              class="grid aspect-[2/3] place-items-center bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-4xl font-semibold text-slate-500"
             >
-              {{ item.source || 'hongguo' }}
-            </span>
-            <span
-              v-if="item.isSequel"
-              class="absolute left-1 top-1 rounded bg-accent px-1 py-0.5 text-[10px] font-semibold text-white"
-            >
-              新季
-            </span>
-          </div>
-          <div class="mt-2 flex items-start justify-between gap-2 px-1">
-            <div class="min-w-0">
-              <p class="truncate text-sm font-medium text-ink">{{ title(item) }}</p>
-              <p class="mt-0.5 text-[11px] text-muted">{{ timeLabel(item.addedAt) }}</p>
+              {{ (item.title || '剧').slice(0, 1) }}
             </div>
+
+            <!-- 时间标签：底部左侧，类似 heat 角标位置 -->
             <span
-              class="focus-ring inline-flex h-6 w-6 shrink-0 place-items-center rounded-full border border-line text-muted transition hover:border-accent/50 hover:text-accent-strong"
+              v-if="timeLabel(item.addedAt)"
+              class="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-slate-200 backdrop-blur"
+            >
+              {{ timeLabel(item.addedAt) }}
+            </span>
+            <!-- 播放时长 / 已看进度：底部右侧 -->
+            <span
+              v-if="watchedLabel(item)"
+              class="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-slate-200 backdrop-blur"
+            >
+              {{ watchedLabel(item) }}
+            </span>
+
+            <!-- 单条移除：右上角 ✕，hover 显示 -->
+            <span
+              class="focus-ring absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-slate-300 opacity-0 transition group-hover:opacity-100 hover:bg-black/80 hover:text-white focus:opacity-100"
               role="button"
               tabindex="0"
-              title="移除历史"
+              title="移除这条历史"
               @click.prevent.stop="remove(item)"
               @keydown.enter.prevent.stop="remove(item)"
               @keydown.space.prevent.stop="remove(item)"
@@ -168,11 +200,20 @@ const empty = computed(() => groups.value.length === 0);
               </svg>
             </span>
           </div>
-        </button>
+          <h3 class="mt-2 line-clamp-2 text-sm font-medium leading-5 text-ink">{{ item.title || '未命名短剧' }}</h3>
+          <div v-if="item.source" class="mt-1 flex flex-wrap gap-1">
+            <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-muted">
+              {{ item.source }}
+            </span>
+          </div>
+        </article>
       </div>
     </section>
   </div>
-  <div v-else class="rounded-2xl border border-dashed border-line bg-surface/60 px-6 py-10 text-center text-sm text-muted">
+  <div
+    v-else
+    class="rounded-2xl border border-dashed border-line bg-surface/60 px-6 py-10 text-center text-sm text-muted"
+  >
     暂无观看历史
   </div>
 </template>
