@@ -100,6 +100,8 @@ export interface LibraryInput {
   title: string;
   cover?: string;
   source?: SourceId;
+  /** Total episode count advertised by the detail page (0 = unknown). */
+  episodeCount?: number;
 }
 
 export const useLibraryStore = defineStore('library', {
@@ -217,7 +219,7 @@ export const useLibraryStore = defineStore('library', {
         seriesId: input.seriesId,
         title: input.title,
         cover: input.cover ?? '',
-        episodeCount: 0,
+        episodeCount: input.episodeCount ?? 0,
         tags: input.source ? [String(input.source)] : [],
         episodeLabel: '',
         completionStatus: 'unknown',

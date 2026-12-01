@@ -115,11 +115,26 @@ export const dataSources: DataSourceRegistry = {
     });
     const seriesId = text(params.seriesId);
     if (seriesId) {
+      // Load the detail so we always have the real title / cover / episodeCount,
+      // independent of whether the page's `detail.episodes` data source has
+      // finished loading yet (data sources run in parallel via Promise.allSettled).
+      let title = text(params.title);
+      let cover = text(params.cover);
+      let episodeCount = number(params.episodeCount, 0);
+      try {
+        const detail = await useDetailStore(pinia).load(seriesId, source);
+        title = title || detail.title;
+        cover = cover || detail.cover;
+        episodeCount = episodeCount || detail.announcedTotal || detail.total || 0;
+      } catch {
+        /* keep the caller-provided values; history is best-effort */
+      }
       useLibraryStore(pinia).addHistory({
         seriesId,
-        title: text(params.title) || seriesId,
-        cover: text(params.cover),
+        title: title || seriesId,
+        cover,
         source,
+        episodeCount,
       });
     }
     return result;
