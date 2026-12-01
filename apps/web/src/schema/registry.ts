@@ -18,6 +18,7 @@ import SearchBox from '../components/ui/SearchBox.vue';
 import SectionBlock from '../components/ui/SectionBlock.vue';
 import SelectField from '../components/ui/SelectField.vue';
 import StackBlock from '../components/ui/StackBlock.vue';
+import TabBar from '../components/ui/TabBar.vue';
 import TagList from '../components/ui/TagList.vue';
 import TextField from '../components/ui/TextField.vue';
 import ToggleField from '../components/ui/ToggleField.vue';
@@ -33,6 +34,7 @@ export const componentRegistry: Record<string, Component> = {
   stack: StackBlock,
   hero: HeroBlock,
   'history-timeline': HistoryTimeline,
+  'tab-bar': TabBar,
   heading: HeadingText,
   text: ParagraphText,
   badge: BadgePill,

@@ -24,12 +24,39 @@ export const homePage: PageSchema = {
   id: 'home',
   route: '/',
   title: '发现',
-  description: '热播榜单与分类推荐，全部由目录 schema 与数据源驱动。',
+  description: '热播榜单与分类推荐，按 tab 切换展示；全部由目录 schema 与数据源驱动。',
   data: [
-    { id: 'rankings', source: 'catalog.list', params: { source: '$settings.source', category: 'hot-drama', page: 1 }, optional: true },
-    { id: 'real', source: 'catalog.list', params: { source: '$settings.source', category: 'real-drama', page: 1 }, optional: true },
-    { id: 'comic', source: 'catalog.list', params: { source: '$settings.source', category: 'comic-drama', page: 1 }, optional: true },
-    { id: 'ai', source: 'catalog.list', params: { source: '$settings.source', category: 'ai-drama', page: 1 }, optional: true },
+    {
+      id: 'rankings',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'hot-drama', page: 1 },
+      optional: true,
+      when: { path: 'route.query.tab', op: 'eq', value: 'hot' },
+    },
+    {
+      id: 'real',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'real-drama', page: 1 },
+      optional: true,
+      when: { path: 'route.query.tab', op: 'eq', value: 'real' },
+    },
+    {
+      id: 'comic',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'comic-drama', page: 1 },
+      optional: true,
+      when: { path: 'route.query.tab', op: 'eq', value: 'comic' },
+    },
+    {
+      id: 'ai',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'ai-drama', page: 1 },
+      optional: true,
+      when: [
+        { path: 'route.query.tab', op: 'eq', value: 'ai' },
+        { path: 'route.query.tab', op: 'empty' },
+      ],
+    },
     { id: 'newReleases', source: 'catalog.newReleases', params: {}, optional: true },
   ],
   layout: {
@@ -67,23 +94,49 @@ export const homePage: PageSchema = {
         children: [cardGrid('newReleases', '暂无上新数据')],
       },
       {
+        type: 'tab-bar',
+        props: {
+          tabs: [
+            { value: 'hot', label: '热播总榜' },
+            { value: 'real', label: '真人短剧' },
+            { value: 'comic', label: '漫剧' },
+            { value: 'ai', label: 'AI 短剧' },
+          ],
+          active: '$route.query.tab',
+        },
+        on: {
+          change: {
+            type: 'navigate',
+            to: '/',
+            query: { tab: '{$event.value}' },
+          },
+        },
+      },
+      {
         type: 'section',
         props: { title: '热播总榜', description: '来自官网热播榜单，按排名展示。' },
+        when: { path: 'route.query.tab', op: 'eq', value: 'hot' },
         children: [cardGrid('rankings', '榜单暂不可用')],
       },
       {
         type: 'section',
         props: { title: '真人短剧', description: '真人出演的竖屏短剧。' },
+        when: { path: 'route.query.tab', op: 'eq', value: 'real' },
         children: [cardGrid('real', '暂无真人短剧数据')],
       },
       {
         type: 'section',
         props: { title: '漫剧', description: '漫画分镜演绎的短剧。' },
+        when: { path: 'route.query.tab', op: 'eq', value: 'comic' },
         children: [cardGrid('comic', '暂无漫剧数据')],
       },
       {
         type: 'section',
         props: { title: 'AI 短剧', description: 'AI 生成的短剧内容。' },
+        when: [
+          { path: 'route.query.tab', op: 'eq', value: 'ai' },
+          { path: 'route.query.tab', op: 'empty' },
+        ],
         children: [cardGrid('ai', '暂无 AI 短剧数据')],
       },
     ],

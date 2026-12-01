@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.0] - 2026-12-01
+
+### Changed
+
+- 首页改用 tab 分类切换展示（`?tab=hot|real|comic|ai`）：顶部「热播总榜 / 真人短剧 / 漫剧 / AI 短剧」横向 Tab 条，默认展示 AI 短剧，点击切换只加载当前分类数据，近期上新区块始终保留。
+- 新增 `TabBar.vue` 组件（B 站风格：当前 tab 加粗 + 下划线高亮），注册为 `tab-bar` schema 类型。
+- 新增首页 tab 切换回归测试（`packages/schema/test/pages.test.ts`），schema 测试升至 7 项，全仓测试 104/104。
+
 ## [0.6.1] - 2026-12-01
 
 ### Changed

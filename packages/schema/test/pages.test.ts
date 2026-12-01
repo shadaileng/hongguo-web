@@ -48,3 +48,52 @@ test('play page plays the next episode when the player fires ended', () => {
   assert.ok(videoPlayer, 'video-player node exists');
   assert.deepEqual(videoPlayer.on?.ended, { type: 'play-next' });
 });
+
+test('home page switches category via ?tab= query and gates each section', () => {
+  const home = pageSchemas.find((page) => page.id === 'home');
+  assert.ok(home, 'home page exists');
+
+  const tabBar = findNode(home.layout.children as SchemaNode[], 'tab-bar');
+  assert.ok(tabBar, 'tab-bar node exists');
+  const tabs = tabBar.props?.tabs as Array<{ value: string; label: string }>;
+  assert.deepEqual(
+    tabs.map((item) => item.value),
+    ['hot', 'real', 'comic', 'ai'],
+    'tab values are hot/real/comic/ai',
+  );
+  assert.equal(tabBar.props?.active, '$route.query.tab');
+  assert.deepEqual(tabBar.on?.change, {
+    type: 'navigate',
+    to: '/',
+    query: { tab: '{$event.value}' },
+  });
+
+  const sections = (home.layout.children as SchemaNode[]).filter((node) => node.type === 'section');
+  assert.equal(sections.length, 5, 'home has 5 sections: 近期上新 + 4 tab sections');
+
+  const hot = sections.find((node) => node.props?.title === '热播总榜');
+  const real = sections.find((node) => node.props?.title === '真人短剧');
+  const comic = sections.find((node) => node.props?.title === '漫剧');
+  const ai = sections.find((node) => node.props?.title === 'AI 短剧');
+  assert.ok(hot && real && comic && ai, '4 tab sections exist');
+  assert.deepEqual(hot.when, { path: 'route.query.tab', op: 'eq', value: 'hot' });
+  assert.deepEqual(real.when, { path: 'route.query.tab', op: 'eq', value: 'real' });
+  assert.deepEqual(comic.when, { path: 'route.query.tab', op: 'eq', value: 'comic' });
+  // 未带 ?tab= 时默认展示 AI 短剧（与默认数据源一致）
+  assert.deepEqual(ai.when, [
+    { path: 'route.query.tab', op: 'eq', value: 'ai' },
+    { path: 'route.query.tab', op: 'empty' },
+  ]);
+
+  const specs = home.data.filter((spec) => spec.id !== 'newReleases');
+  assert.equal(specs.length, 4, '4 tab data sources');
+  for (const spec of specs) {
+    assert.equal(spec.source, 'catalog.list');
+    assert.ok(spec.when, `data source ${spec.id} is gated by ?tab=`);
+  }
+  const defaultAi = specs.find((spec) => spec.id === 'ai');
+  assert.deepEqual(defaultAi?.when, [
+    { path: 'route.query.tab', op: 'eq', value: 'ai' },
+    { path: 'route.query.tab', op: 'empty' },
+  ]);
+});
