@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- 播放页选集改为 30 集区间 Tab（1-30 / 31-60 …）分页，当前播放集显示动态指示条。
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

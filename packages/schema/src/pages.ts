@@ -455,6 +455,8 @@ export const playPage: PageSchema = {
             props: {
               episodes: '$data.detail.episodes',
               activeVid: '$route.params.vid',
+              paged: true,
+              pageSize: 30,
             },
             on: {
               select: {
