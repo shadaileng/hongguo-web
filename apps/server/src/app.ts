@@ -271,7 +271,7 @@ export function createApp(options: AppOptions = {}): AppContext {
   // Serve the built web app when present (single-process deployment).
   const webDist = path.resolve(fileURLToPath(new URL('../../web/dist', import.meta.url)));
   if (existsSync(webDist)) {
-    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.use(express.static(webDist, { index: false, maxAge: '0', etag: true }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();
