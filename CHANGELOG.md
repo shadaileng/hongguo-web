@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.2] - 2026-12-01
+
+### Added
+
+- 首页每个分类（近期上新 / 热播总榜 / 真人短剧 / 漫剧 / AI 短剧）section 各加一个「更多」按钮，跳转到 `/catalog?category=<tab value>` 的分类列表页。
+- 新增 `/catalog` 路由与 `catalogPage` schema：4 个分类走 `catalog.list`（按 `?page=` 分页，网格 + 分页条），近期上新走 `catalog.newReleases`（全量、无分页），各按 `?category=` 门控。
+- `SCHEMA_VERSION` 升 1.2.0（新增页面 + 节点结构变化）；schema 测试 8（页面数断言 8→9）。
+
 ## [0.7.1] - 2026-12-01
 
 ### Changed
