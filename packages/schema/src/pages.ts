@@ -402,7 +402,7 @@ export const playPage: PageSchema = {
       {
         type: 'stack',
         props: { gap: 'md' },
-        class: 'mx-auto w-full max-w-[26rem]',
+        class: 'mx-auto w-full max-w-4xl',
         children: [
           {
             type: 'video-player',
