@@ -28,26 +28,32 @@ function select(tab: TabItem): void {
 </script>
 
 <template>
-  <nav
-    class="mt-12 flex items-center gap-1 overflow-x-auto border-b border-line first:mt-0"
-    role="tablist"
-  >
-    <button
-      v-for="tab in tabs ?? []"
-      :key="tab.value"
-      type="button"
-      role="tab"
-      class="focus-ring relative shrink-0 px-5 py-3 text-sm transition"
-      :class="tab.value === activeValue ? 'font-semibold text-ink' : 'text-muted hover:text-ink'"
-      :aria-selected="tab.value === activeValue"
-      @click="select(tab)"
+  <div class="mt-12 first:mt-0">
+    <nav
+      class="flex items-center gap-2 overflow-x-auto border-b border-line pb-px"
+      role="tablist"
     >
-      {{ tab.label }}
-      <span
-        class="absolute inset-x-4 -bottom-px h-0.5 rounded-full bg-accent transition"
-        :class="tab.value === activeValue ? 'opacity-100' : 'opacity-0'"
-        aria-hidden="true"
-      />
-    </button>
-  </nav>
+      <button
+        v-for="tab in tabs ?? []"
+        :key="tab.value"
+        type="button"
+        role="tab"
+        class="focus-ring relative shrink-0 rounded-t-lg px-5 py-3 text-sm font-medium transition"
+        :class="
+          tab.value === activeValue
+            ? 'bg-surface text-accent-strong'
+            : 'text-muted hover:bg-surface/50 hover:text-ink'
+        "
+        :aria-selected="tab.value === activeValue"
+        @click="select(tab)"
+      >
+        {{ tab.label }}
+        <span
+          class="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-accent transition"
+          :class="tab.value === activeValue ? 'opacity-100' : 'opacity-0'"
+          aria-hidden="true"
+        />
+      </button>
+    </nav>
+  </div>
 </template>

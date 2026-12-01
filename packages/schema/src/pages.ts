@@ -27,6 +27,18 @@ export const homePage: PageSchema = {
   description: '热播榜单与分类推荐，按 tab 切换展示；全部由目录 schema 与数据源驱动。',
   data: [
     {
+      id: 'newReleases',
+      source: 'catalog.newReleases',
+      params: {},
+      optional: true,
+      when: [
+        { path: 'route.query.tab', op: 'neq', value: 'hot' },
+        { path: 'route.query.tab', op: 'neq', value: 'real' },
+        { path: 'route.query.tab', op: 'neq', value: 'comic' },
+        { path: 'route.query.tab', op: 'neq', value: 'ai' },
+      ],
+    },
+    {
       id: 'rankings',
       source: 'catalog.list',
       params: { source: '$settings.source', category: 'hot-drama', page: 1 },
@@ -52,13 +64,8 @@ export const homePage: PageSchema = {
       source: 'catalog.list',
       params: { source: '$settings.source', category: 'ai-drama', page: 1 },
       optional: true,
-      when: [
-        { path: 'route.query.tab', op: 'neq', value: 'hot' },
-        { path: 'route.query.tab', op: 'neq', value: 'real' },
-        { path: 'route.query.tab', op: 'neq', value: 'comic' },
-      ],
+      when: { path: 'route.query.tab', op: 'eq', value: 'ai' },
     },
-    { id: 'newReleases', source: 'catalog.newReleases', params: {}, optional: true },
   ],
   layout: {
     type: 'page',
@@ -89,15 +96,10 @@ export const homePage: PageSchema = {
         ],
       },
       {
-        type: 'section',
-        props: { title: '近期上新', description: '近 7 天上线的新剧（真人 + AI），来自 App 分类接口。' },
-        when: { path: 'data.newReleases.items', op: 'notEmpty' },
-        children: [cardGrid('newReleases', '暂无上新数据')],
-      },
-      {
         type: 'tab-bar',
         props: {
           tabs: [
+            { value: 'new', label: '近期上新' },
             { value: 'hot', label: '热播总榜' },
             { value: 'real', label: '真人短剧' },
             { value: 'comic', label: '漫剧' },
@@ -112,6 +114,17 @@ export const homePage: PageSchema = {
             query: { tab: '{$event.value}' },
           },
         },
+      },
+      {
+        type: 'section',
+        props: { title: '近期上新', description: '近 7 天上线的新剧（真人 + AI），来自 App 分类接口。' },
+        when: [
+          { path: 'route.query.tab', op: 'neq', value: 'hot' },
+          { path: 'route.query.tab', op: 'neq', value: 'real' },
+          { path: 'route.query.tab', op: 'neq', value: 'comic' },
+          { path: 'route.query.tab', op: 'neq', value: 'ai' },
+        ],
+        children: [cardGrid('newReleases', '暂无上新数据')],
       },
       {
         type: 'section',
@@ -134,11 +147,7 @@ export const homePage: PageSchema = {
       {
         type: 'section',
         props: { title: 'AI 短剧', description: 'AI 生成的短剧内容。' },
-        when: [
-          { path: 'route.query.tab', op: 'neq', value: 'hot' },
-          { path: 'route.query.tab', op: 'neq', value: 'real' },
-          { path: 'route.query.tab', op: 'neq', value: 'comic' },
-        ],
+        when: { path: 'route.query.tab', op: 'eq', value: 'ai' },
         children: [cardGrid('ai', '暂无 AI 短剧数据')],
       },
     ],

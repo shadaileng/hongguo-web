@@ -58,8 +58,8 @@ test('home page switches category via ?tab= query and gates each section', () =>
   const tabs = tabBar.props?.tabs as Array<{ value: string; label: string }>;
   assert.deepEqual(
     tabs.map((item) => item.value),
-    ['hot', 'real', 'comic', 'ai'],
-    'tab values are hot/real/comic/ai',
+    ['new', 'hot', 'real', 'comic', 'ai'],
+    'tab values are new/hot/real/comic/ai',
   );
   assert.equal(tabBar.props?.active, '$route.query.tab');
   assert.deepEqual(tabBar.on?.change, {
@@ -68,34 +68,40 @@ test('home page switches category via ?tab= query and gates each section', () =>
     query: { tab: '{$event.value}' },
   });
 
+  // 5 个 section：近期上新 + 4 个分类，各自按 ?tab= 门控
   const sections = (home.layout.children as SchemaNode[]).filter((node) => node.type === 'section');
-  assert.equal(sections.length, 5, 'home has 5 sections: 近期上新 + 4 tab sections');
+  assert.equal(sections.length, 5, 'home has 5 sections, one per tab');
 
+  const notOthers = (others: string[]) =>
+    others.map((op) => ({ path: 'route.query.tab', op: 'neq', value: op }));
+
+  const newSec = sections.find((node) => node.props?.title === '近期上新');
   const hot = sections.find((node) => node.props?.title === '热播总榜');
   const real = sections.find((node) => node.props?.title === '真人短剧');
   const comic = sections.find((node) => node.props?.title === '漫剧');
   const ai = sections.find((node) => node.props?.title === 'AI 短剧');
-  assert.ok(hot && real && comic && ai, '4 tab sections exist');
+  assert.ok(newSec && hot && real && comic && ai, '5 tab sections exist');
+  // 近期上新为默认 tab：非 hot/real/comic/ai（含未设 ?tab=）
+  assert.deepEqual(newSec.when, notOthers(['hot', 'real', 'comic', 'ai']));
   assert.deepEqual(hot.when, { path: 'route.query.tab', op: 'eq', value: 'hot' });
   assert.deepEqual(real.when, { path: 'route.query.tab', op: 'eq', value: 'real' });
   assert.deepEqual(comic.when, { path: 'route.query.tab', op: 'eq', value: 'comic' });
-  // 默认 tab（未设 ?tab= 或 ?tab=ai）展示 AI 短剧：非 hot/real/comic 均视为 AI
-  assert.deepEqual(ai.when, [
-    { path: 'route.query.tab', op: 'neq', value: 'hot' },
-    { path: 'route.query.tab', op: 'neq', value: 'real' },
-    { path: 'route.query.tab', op: 'neq', value: 'comic' },
-  ]);
+  assert.deepEqual(ai.when, { path: 'route.query.tab', op: 'eq', value: 'ai' });
 
-  const specs = home.data.filter((spec) => spec.id !== 'newReleases');
-  assert.equal(specs.length, 4, '4 tab data sources');
-  for (const spec of specs) {
-    assert.equal(spec.source, 'catalog.list');
-    assert.ok(spec.when, `data source ${spec.id} is gated by ?tab=`);
+  // 每个 section 对应一个数据源，且数据源门控与 section 一致
+  const specs = home.data;
+  assert.equal(specs.length, 5, '5 data sources, one per tab');
+  const newSpec = specs.find((spec) => spec.id === 'newReleases');
+  assert.equal(newSpec?.source, 'catalog.newReleases');
+  assert.deepEqual(newSpec?.when, notOthers(['hot', 'real', 'comic', 'ai']));
+  for (const [id, value] of [
+    ['rankings', 'hot'],
+    ['real', 'real'],
+    ['comic', 'comic'],
+    ['ai', 'ai'],
+  ] as const) {
+    const spec = specs.find((s) => s.id === id);
+    assert.equal(spec?.source, 'catalog.list', `data source ${id}`);
+    assert.deepEqual(spec?.when, { path: 'route.query.tab', op: 'eq', value });
   }
-  const defaultAi = specs.find((spec) => spec.id === 'ai');
-  assert.deepEqual(defaultAi?.when, [
-    { path: 'route.query.tab', op: 'neq', value: 'hot' },
-    { path: 'route.query.tab', op: 'neq', value: 'real' },
-    { path: 'route.query.tab', op: 'neq', value: 'comic' },
-  ]);
 });
