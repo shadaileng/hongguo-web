@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.1] - 2026-12-01
+
+### Changed
+
+- 首页 tab 分类新增「近期上新」为默认 tab：tab 条改为 5 个（近期上新 / 热播总榜 / 真人短剧 / 漫剧 / AI 短剧），未设 `?tab=` 或 `?tab=new` 时默认展示近期上新，其余 4 个各自精确门控。
+- TabBar 视觉强化（背景容器 + 当前 tab 高亮），避免被误认为不存在。
+
 ## [0.7.0] - 2026-12-01
 
 ### Changed
