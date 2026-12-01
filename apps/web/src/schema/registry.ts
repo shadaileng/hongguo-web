@@ -9,6 +9,7 @@ import EpisodeGrid from '../components/ui/EpisodeGrid.vue';
 import GridBlock from '../components/ui/GridBlock.vue';
 import HeadingText from '../components/ui/HeadingText.vue';
 import HeroBlock from '../components/ui/HeroBlock.vue';
+import HistoryTimeline from '../components/ui/HistoryTimeline.vue';
 import PageShell from '../components/ui/PageShell.vue';
 import PaginationBar from '../components/ui/PaginationBar.vue';
 import ParagraphText from '../components/ui/ParagraphText.vue';
@@ -31,6 +32,7 @@ export const componentRegistry: Record<string, Component> = {
   row: RowBlock,
   stack: StackBlock,
   hero: HeroBlock,
+  'history-timeline': HistoryTimeline,
   heading: HeadingText,
   text: ParagraphText,
   badge: BadgePill,

@@ -154,7 +154,7 @@ export const dataSources: DataSourceRegistry = {
     const editor = useSchemaEditorStore(pinia);
     return {
       pages: {
-        items: ['home', 'search', 'detail', 'play', 'library', 'settings'].map((id) => ({
+        items: ['home', 'search', 'detail', 'play', 'library', 'history', 'settings'].map((id) => ({
           value: id,
           label: id,
         })),

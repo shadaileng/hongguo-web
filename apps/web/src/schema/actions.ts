@@ -84,6 +84,15 @@ export function useSchemaActions(
           settings.setPath(item.key ?? '', value);
           break;
         }
+        case 'remove-history': {
+          const payload = event as { seriesId?: unknown } | undefined;
+          const seriesId = String(payload?.seriesId ?? scope.seriesId ?? '');
+          if (!seriesId) break;
+          library.removeHistory(seriesId);
+          toast.success('已移除历史记录');
+          void reload();
+          break;
+        }
         case 'refresh':
           void reload();
           break;

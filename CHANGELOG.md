@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- 新增「历史」页（`/history`）：按「今天 / 昨天 / 更早」时间轴分组展示播放历史，点击卡片跳回剧集详情，可单条移除。
+- 顶栏导航新增「历史」入口；Schema 编辑器页面列表与内置页面校验同步扩展。
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

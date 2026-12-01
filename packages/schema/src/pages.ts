@@ -651,6 +651,53 @@ export const libraryPage: PageSchema = {
   },
 };
 
+export const historyPage: PageSchema = {
+  id: 'history',
+  route: '/history',
+  title: '历史',
+  description: '播放页「观看历史」按天分组展示，支持跳转回看与单条移除。',
+  data: [{ id: 'library', source: 'library.read', params: {} }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: '本机记录 · 仅保留最近 30 条',
+          title: '历史记录',
+          subtitle: '按「今天 / 昨天 / 更早」分组，点击卡片回到该剧详情，点右上角 ✕ 单独移除。',
+        },
+      },
+      {
+        type: 'section',
+        props: { title: '全部历史', description: '按时间倒序，最新在最前。' },
+        children: [
+          {
+            type: 'history-timeline',
+            props: {
+              items: '$data.library.history.items',
+              activeSeriesId: '',
+            },
+            on: {
+              open: {
+                type: 'navigate',
+                to: '/detail/{$event.seriesId}',
+              },
+              remove: {
+                type: 'remove-history',
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: 'text',
+        props: { text: '仅在本浏览器保留，清除网站数据后历史记录会一并丢失。', tone: 'muted' },
+      },
+    ],
+  },
+};
+
 export const editorPage: PageSchema = {
   id: 'editor',
   route: '/editor',
@@ -758,6 +805,7 @@ export const pageSchemas: PageSchema[] = [
   detailPage,
   playPage,
   libraryPage,
+  historyPage,
   editorPage,
   settingsPage,
 ];
