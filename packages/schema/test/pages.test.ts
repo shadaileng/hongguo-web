@@ -104,4 +104,87 @@ test('home page switches category via ?tab= query and gates each section', () =>
     assert.equal(spec?.source, 'catalog.list', `data source ${id}`);
     assert.deepEqual(spec?.when, { path: 'route.query.tab', op: 'eq', value });
   }
+
+  // 每个 section 的 actions slot 里都有一个「更多」按钮，跳转到 /catalog?category=<tab value>
+  for (const [title, category] of [
+    ['近期上新', 'new'],
+    ['热播总榜', 'hot'],
+    ['真人短剧', 'real'],
+    ['漫剧', 'comic'],
+    ['AI 短剧', 'ai'],
+  ] as const) {
+    const section = sections.find((node) => node.props?.title === title);
+    assert.ok(section, `section ${title} exists`);
+    const actions = section.slots?.actions as SchemaNode | undefined;
+    assert.ok(actions, `section ${title} has an actions slot`);
+    assert.equal(actions?.type, 'button');
+    assert.equal(actions?.props?.label, '更多');
+    assert.deepEqual(actions?.on?.click, {
+      type: 'navigate',
+      to: '/catalog',
+      query: { category },
+    });
+  }
+});
+
+test('catalog page lists a category with pagination and a 更多 entry point', () => {
+  const catalog = pageSchemas.find((page) => page.id === 'catalog');
+  assert.ok(catalog, 'catalog page exists');
+  assert.equal(catalog.route, '/catalog');
+
+  // 5 个数据源：4 个可分页分类（catalog.list）+ 近期上新（catalog.newReleases）
+  const specs = catalog.data;
+  assert.equal(specs.length, 5, '5 data sources, one per category');
+  for (const [id, category, value] of [
+    ['hot', 'hot-drama', 'hot'],
+    ['real', 'real-drama', 'real'],
+    ['comic', 'comic-drama', 'comic'],
+    ['ai', 'ai-drama', 'ai'],
+  ] as const) {
+    const spec = specs.find((s) => s.id === id);
+    assert.equal(spec?.source, 'catalog.list', `data source ${id}`);
+    assert.equal(spec?.params?.category, category, `category ${id}`);
+    assert.equal(spec?.params?.page, '$route.query.page', `page binding ${id}`);
+    assert.deepEqual(spec?.when, { path: 'route.query.category', op: 'eq', value });
+  }
+  const newSpec = specs.find((s) => s.id === 'new');
+  assert.equal(newSpec?.source, 'catalog.newReleases');
+  assert.deepEqual(newSpec?.when, { path: 'route.query.category', op: 'eq', value: 'new' });
+
+  // 5 个 section（4 可分页 + 近期上新），各自按 ?category= 门控
+  const sections = (catalog.layout.children as SchemaNode[]).filter((node) => node.type === 'section');
+  assert.equal(sections.length, 5, 'catalog has 5 sections, one per category');
+  for (const [title, value] of [
+    ['热播总榜', 'hot'],
+    ['真人短剧', 'real'],
+    ['漫剧', 'comic'],
+    ['AI 短剧', 'ai'],
+    ['近期上新', 'new'],
+  ] as const) {
+    const section = sections.find((node) => node.props?.title === title);
+    assert.ok(section, `catalog section ${title} exists`);
+    assert.deepEqual(section?.when, { path: 'route.query.category', op: 'eq', value });
+  }
+
+  // 4 个可分页分类各自带一个 pagination 节点
+  for (const [id, value] of [
+    ['hot', 'hot'],
+    ['real', 'real'],
+    ['comic', 'comic'],
+    ['ai', 'ai'],
+  ] as const) {
+    const section = sections.find((node) => node.props?.title === { hot: '热播总榜', real: '真人短剧', comic: '漫剧', ai: 'AI 短剧' }[id]);
+    const pagination = findNode(section?.children as SchemaNode[] | undefined, 'pagination');
+    assert.ok(pagination, `section ${id} has pagination`);
+    assert.equal(pagination?.props?.totalPages, `$data.${id}.totalPages`);
+    assert.deepEqual(pagination?.on?.change, {
+      type: 'navigate',
+      to: '/catalog',
+      query: { category: value, page: '{$event.page}' },
+    });
+  }
+
+  // 近期上新 section 没有 pagination（数据源不支持分页）
+  const newSection = sections.find((node) => node.props?.title === '近期上新');
+  assert.equal(findNode(newSection?.children as SchemaNode[] | undefined, 'pagination'), null);
 });

@@ -20,6 +20,21 @@ function cardGrid(dataId: string, emptyMessage: string): SchemaNode {
   };
 }
 
+/** 分类「更多」按钮：跳转到 /catalog?category=<tab value> 的列表页。 */
+function moreButton(category: string, label = '更多'): SchemaNode {
+  return {
+    type: 'button',
+    props: { label, variant: 'ghost' },
+    on: {
+      click: {
+        type: 'navigate',
+        to: '/catalog',
+        query: { category },
+      },
+    },
+  };
+}
+
 export const homePage: PageSchema = {
   id: 'home',
   route: '/',
@@ -124,30 +139,45 @@ export const homePage: PageSchema = {
           { path: 'route.query.tab', op: 'neq', value: 'comic' },
           { path: 'route.query.tab', op: 'neq', value: 'ai' },
         ],
+        slots: {
+          actions: moreButton('new', '更多'),
+        },
         children: [cardGrid('newReleases', '暂无上新数据')],
       },
       {
         type: 'section',
         props: { title: '热播总榜', description: '来自官网热播榜单，按排名展示。' },
         when: { path: 'route.query.tab', op: 'eq', value: 'hot' },
+        slots: {
+          actions: moreButton('hot', '更多'),
+        },
         children: [cardGrid('rankings', '榜单暂不可用')],
       },
       {
         type: 'section',
         props: { title: '真人短剧', description: '真人出演的竖屏短剧。' },
         when: { path: 'route.query.tab', op: 'eq', value: 'real' },
+        slots: {
+          actions: moreButton('real', '更多'),
+        },
         children: [cardGrid('real', '暂无真人短剧数据')],
       },
       {
         type: 'section',
         props: { title: '漫剧', description: '漫画分镜演绎的短剧。' },
         when: { path: 'route.query.tab', op: 'eq', value: 'comic' },
+        slots: {
+          actions: moreButton('comic', '更多'),
+        },
         children: [cardGrid('comic', '暂无漫剧数据')],
       },
       {
         type: 'section',
         props: { title: 'AI 短剧', description: 'AI 生成的短剧内容。' },
         when: { path: 'route.query.tab', op: 'eq', value: 'ai' },
+        slots: {
+          actions: moreButton('ai', '更多'),
+        },
         children: [cardGrid('ai', '暂无 AI 短剧数据')],
       },
     ],
@@ -225,6 +255,139 @@ export const searchPage: PageSchema = {
         type: 'empty',
         when: { path: 'data.search', op: 'falsy' },
         props: { message: '输入关键词开始搜索' },
+      },
+    ],
+  },
+};
+
+/** 分类 tab 值 → catalog.list 的 category（4 个可分页分类共用同一套 UI）。 */
+const CATALOG_LIST_TABS = ['hot', 'real', 'comic', 'ai'] as const;
+const CATEGORY_TITLES: Record<string, string> = {
+  new: '近期上新',
+  hot: '热播总榜',
+  real: '真人短剧',
+  comic: '漫剧',
+  ai: 'AI 短剧',
+};
+
+export const catalogPage: PageSchema = {
+  id: 'catalog',
+  route: '/catalog',
+  title: '分类列表',
+  description: '某个分类的全部短剧列表；4 个分类支持分页，近期上新展示全部新上。',
+  data: [
+    // 4 个可分页分类：各自门控，互斥，绑定固定 category 与 ?page=。
+    {
+      id: 'hot',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'hot-drama', page: '$route.query.page' },
+      optional: true,
+      when: { path: 'route.query.category', op: 'eq', value: 'hot' },
+    },
+    {
+      id: 'real',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'real-drama', page: '$route.query.page' },
+      optional: true,
+      when: { path: 'route.query.category', op: 'eq', value: 'real' },
+    },
+    {
+      id: 'comic',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'comic-drama', page: '$route.query.page' },
+      optional: true,
+      when: { path: 'route.query.category', op: 'eq', value: 'comic' },
+    },
+    {
+      id: 'ai',
+      source: 'catalog.list',
+      params: { source: '$settings.source', category: 'ai-drama', page: '$route.query.page' },
+      optional: true,
+      when: { path: 'route.query.category', op: 'eq', value: 'ai' },
+    },
+    // 近期上新：catalog.newReleases 只返回 { items }，无分页。
+    {
+      id: 'new',
+      source: 'catalog.newReleases',
+      params: {},
+      optional: true,
+      when: { path: 'route.query.category', op: 'eq', value: 'new' },
+    },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      // 4 个可分页分类共用同一套「网格 + 分页」UI，按各自 ?category= 门控。
+      ...CATALOG_LIST_TABS.map((tab): SchemaNode => ({
+        type: 'section',
+        props: {
+          title: CATEGORY_TITLES[tab],
+          description: '该分类的全部短剧，可按页浏览。',
+        },
+        when: { path: 'route.query.category', op: 'eq', value: tab },
+        children: [
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: `$data.${tab}.items`, as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+              {
+                type: 'empty',
+                when: { path: `data.${tab}.items`, op: 'empty' },
+                props: { message: '该分类暂无数据' },
+              },
+            ],
+          },
+          {
+            type: 'pagination',
+            when: { path: `data.${tab}.totalPages`, op: 'gt', value: 1 },
+            props: {
+              page: `$data.${tab}.page`,
+              totalPages: `$data.${tab}.totalPages`,
+              total: `$data.${tab}.total`,
+            },
+            on: {
+              change: {
+                type: 'navigate',
+                to: '/catalog',
+                query: { category: tab, page: '{$event.page}' },
+              },
+            },
+          },
+        ],
+      })),
+      // 近期上新：全部新上，无分页。
+      {
+        type: 'section',
+        props: {
+          title: CATEGORY_TITLES.new,
+          description: '近 7 天上线的全部新剧（真人 + AI）。',
+        },
+        when: { path: 'route.query.category', op: 'eq', value: 'new' },
+        children: [
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: '$data.new.items', as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+              {
+                type: 'empty',
+                when: { path: 'data.new.items', op: 'empty' },
+                props: { message: '暂无上新数据' },
+              },
+            ],
+          },
+        ],
       },
     ],
   },
@@ -865,6 +1028,7 @@ export const editorPage: PageSchema = {
 
 export const pageSchemas: PageSchema[] = [
   homePage,
+  catalogPage,
   searchPage,
   detailPage,
   playPage,

@@ -5,6 +5,7 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'home', component: SchemaPage, props: { schemaId: 'home' } },
+    { path: '/catalog', name: 'catalog', component: SchemaPage, props: { schemaId: 'catalog' } },
     { path: '/search', name: 'search', component: SchemaPage, props: { schemaId: 'search' } },
     { path: '/detail/:id', name: 'detail', component: SchemaPage, props: { schemaId: 'detail' } },
     { path: '/play/:id/:vid', name: 'play', component: SchemaPage, props: { schemaId: 'play' } },
