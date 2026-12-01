@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { ActionMap } from './types';
 
 export interface EpisodeItem {
@@ -9,41 +10,91 @@ export interface EpisodeItem {
   locked?: boolean;
 }
 
-const props = defineProps<{
-  episodes?: EpisodeItem[];
-  activeVid?: string;
-  actions?: ActionMap;
-}>();
+const props = withDefaults(
+  defineProps<{
+    episodes?: EpisodeItem[];
+    activeVid?: string;
+    actions?: ActionMap;
+    /** Collapse the middle when the grid exceeds this many rows. */
+    maxRows?: number;
+  }>(),
+  { maxRows: 5 },
+);
 
 function select(episode: EpisodeItem): void {
   props.actions?.select?.(episode);
+}
+
+// Mirrors the Tailwind breakpoints used by the grid classes below.
+const viewportWidth = ref(typeof window === 'undefined' ? 0 : window.innerWidth);
+const onResize = (): void => {
+  viewportWidth.value = window.innerWidth;
+};
+onMounted(() => window.addEventListener('resize', onResize));
+onBeforeUnmount(() => window.removeEventListener('resize', onResize));
+
+const columns = computed(() =>
+  viewportWidth.value >= 1024 ? 12 : viewportWidth.value >= 768 ? 10 : viewportWidth.value >= 640 ? 8 : 5,
+);
+const all = computed(() => props.episodes ?? []);
+const rows = computed(() => Math.ceil(all.value.length / columns.value));
+const shouldCollapse = computed(() => rows.value > props.maxRows);
+const collapsed = ref(true);
+const edgeCount = computed(() => columns.value * 2);
+const head = computed(() => all.value.slice(0, edgeCount.value));
+const tailStart = computed(() => Math.max(edgeCount.value, all.value.length - edgeCount.value));
+const tail = computed(() => all.value.slice(tailStart.value));
+const hiddenCount = computed(() => Math.max(0, all.value.length - head.value.length - tail.value.length));
+const isCollapsed = computed(() => shouldCollapse.value && collapsed.value);
+const visible = computed(() => (isCollapsed.value ? [...head.value, ...tail.value] : all.value));
+
+function episodeClass(episode: EpisodeItem): string[] {
+  return [
+    episode.vid === props.activeVid
+      ? 'border-accent bg-accent text-white shadow-glow'
+      : 'border-line bg-surface text-ink hover:border-accent/50 hover:text-accent-strong',
+    episode.locked || episode.webAvailable === false ? 'opacity-60' : '',
+  ];
+}
+
+function episodeTitle(episode: EpisodeItem): string {
+  if (episode.locked) return '该集需 App 签名链路，当前不可播';
+  if (episode.webAvailable === false) return '该集在官网可能仅提供预览';
+  return `第 ${episode.index} 集`;
 }
 </script>
 
 <template>
   <div class="grid grid-cols-5 gap-2 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12">
+    <template v-for="(episode, index) in visible" :key="episode.vid">
+      <button
+        type="button"
+        class="focus-ring rounded-xl border px-0 py-2 text-sm font-medium transition"
+        :class="episodeClass(episode)"
+        :title="episodeTitle(episode)"
+        @click="select(episode)"
+      >
+        {{ episode.index }}
+        <span v-if="episode.locked" aria-hidden="true" class="ml-0.5 text-[10px]">🔒</span>
+      </button>
+      <button
+        v-if="isCollapsed && index === head.length - 1"
+        key="expand"
+        type="button"
+        class="focus-ring col-span-full rounded-xl border border-dashed border-line bg-surface-2 px-3 py-2 text-xs text-muted transition hover:border-accent/50 hover:text-accent-strong"
+        @click="collapsed = false"
+      >
+        展开中间 {{ hiddenCount }} 集
+      </button>
+    </template>
     <button
-      v-for="episode in episodes ?? []"
-      :key="episode.vid"
+      v-if="shouldCollapse && !collapsed"
+      key="collapse"
       type="button"
-      class="focus-ring rounded-xl border px-0 py-2 text-sm font-medium transition"
-      :class="[
-        episode.vid === activeVid
-          ? 'border-accent bg-accent text-white shadow-glow'
-          : 'border-line bg-surface text-ink hover:border-accent/50 hover:text-accent-strong',
-        episode.locked || episode.webAvailable === false ? 'opacity-60' : '',
-      ]"
-      :title="
-        episode.locked
-          ? '该集需 App 签名链路，当前不可播'
-          : episode.webAvailable === false
-            ? '该集在官网可能仅提供预览'
-            : `第 ${episode.index} 集`
-      "
-      @click="select(episode)"
+      class="focus-ring col-span-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-muted transition hover:border-accent/50 hover:text-accent-strong"
+      @click="collapsed = true"
     >
-      {{ episode.index }}
-      <span v-if="episode.locked" aria-hidden="true" class="ml-0.5 text-[10px]">🔒</span>
+      收起中间集数
     </button>
   </div>
 </template>

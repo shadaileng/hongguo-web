@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- 详情页/播放页选集网格在超过 5 行时折叠中间行，默认只显示首尾各 2 行，可一键展开/收起。
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
