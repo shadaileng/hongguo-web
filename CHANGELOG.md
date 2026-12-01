@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.3] - 2026-12-01
+
+### Fixed
+
+- 首页 tab 切换不再整页闪骨架：`use-page-data` 区分首次加载与后续静默刷新，首次才整页骨架，tab/query 变化时保留旧内容并在顶部显示细进度条，消除「点 tab 像刷新页面」的体感。
+
 ## [0.7.2] - 2026-12-01
 
 ### Added
