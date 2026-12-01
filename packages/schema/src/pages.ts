@@ -53,8 +53,9 @@ export const homePage: PageSchema = {
       params: { source: '$settings.source', category: 'ai-drama', page: 1 },
       optional: true,
       when: [
-        { path: 'route.query.tab', op: 'eq', value: 'ai' },
-        { path: 'route.query.tab', op: 'empty' },
+        { path: 'route.query.tab', op: 'neq', value: 'hot' },
+        { path: 'route.query.tab', op: 'neq', value: 'real' },
+        { path: 'route.query.tab', op: 'neq', value: 'comic' },
       ],
     },
     { id: 'newReleases', source: 'catalog.newReleases', params: {}, optional: true },
@@ -134,8 +135,9 @@ export const homePage: PageSchema = {
         type: 'section',
         props: { title: 'AI 短剧', description: 'AI 生成的短剧内容。' },
         when: [
-          { path: 'route.query.tab', op: 'eq', value: 'ai' },
-          { path: 'route.query.tab', op: 'empty' },
+          { path: 'route.query.tab', op: 'neq', value: 'hot' },
+          { path: 'route.query.tab', op: 'neq', value: 'real' },
+          { path: 'route.query.tab', op: 'neq', value: 'comic' },
         ],
         children: [cardGrid('ai', '暂无 AI 短剧数据')],
       },

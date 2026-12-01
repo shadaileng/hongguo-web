@@ -79,10 +79,11 @@ test('home page switches category via ?tab= query and gates each section', () =>
   assert.deepEqual(hot.when, { path: 'route.query.tab', op: 'eq', value: 'hot' });
   assert.deepEqual(real.when, { path: 'route.query.tab', op: 'eq', value: 'real' });
   assert.deepEqual(comic.when, { path: 'route.query.tab', op: 'eq', value: 'comic' });
-  // 未带 ?tab= 时默认展示 AI 短剧（与默认数据源一致）
+  // 默认 tab（未设 ?tab= 或 ?tab=ai）展示 AI 短剧：非 hot/real/comic 均视为 AI
   assert.deepEqual(ai.when, [
-    { path: 'route.query.tab', op: 'eq', value: 'ai' },
-    { path: 'route.query.tab', op: 'empty' },
+    { path: 'route.query.tab', op: 'neq', value: 'hot' },
+    { path: 'route.query.tab', op: 'neq', value: 'real' },
+    { path: 'route.query.tab', op: 'neq', value: 'comic' },
   ]);
 
   const specs = home.data.filter((spec) => spec.id !== 'newReleases');
@@ -93,7 +94,8 @@ test('home page switches category via ?tab= query and gates each section', () =>
   }
   const defaultAi = specs.find((spec) => spec.id === 'ai');
   assert.deepEqual(defaultAi?.when, [
-    { path: 'route.query.tab', op: 'eq', value: 'ai' },
-    { path: 'route.query.tab', op: 'empty' },
+    { path: 'route.query.tab', op: 'neq', value: 'hot' },
+    { path: 'route.query.tab', op: 'neq', value: 'real' },
+    { path: 'route.query.tab', op: 'neq', value: 'comic' },
   ]);
 });
