@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ActionMap } from './types';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     src?: string;
     poster?: string;
@@ -10,6 +10,11 @@ withDefaults(
   }>(),
   { src: '', poster: '', autoplay: false },
 );
+
+/** Pass the native `ended` event through so the page can play the next episode. */
+function ended(event?: Event): void {
+  props.actions?.ended?.(event);
+}
 </script>
 
 <template>
@@ -26,6 +31,7 @@ withDefaults(
       playsinline
       :autoplay="autoplay"
       preload="metadata"
+      @ended="ended"
     />
     <div v-else class="grid aspect-video w-full place-items-center text-sm text-slate-400">
       暂无可用片源

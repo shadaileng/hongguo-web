@@ -22,6 +22,7 @@ export type SchemaActionType =
   | 'back'
   | 'favorite'
   | 'find-sequels'
+  | 'play-next'
   | 'check-updates'
   | 'select-schema'
   | 'draft-schema'

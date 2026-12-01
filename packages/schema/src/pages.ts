@@ -411,6 +411,9 @@ export const playPage: PageSchema = {
               poster: '$data.detail.cover',
               autoplay: '$settings.autoplay',
             },
+            on: {
+              ended: { type: 'play-next' },
+            },
           },
           {
             type: 'heading',
@@ -533,6 +536,11 @@ export const settingsPage: PageSchema = {
             type: 'toggle',
             props: { label: '进入播放页后自动播放', value: '$settings.autoplay' },
             on: { change: { type: 'set', key: 'autoplay', value: '{$event.value}' } },
+          },
+          {
+            type: 'toggle',
+            props: { label: '播完一集后自动播放下一集', value: '$settings.autoplayNext' },
+            on: { change: { type: 'set', key: 'autoplayNext', value: '{$event.value}' } },
           },
           {
             type: 'select',

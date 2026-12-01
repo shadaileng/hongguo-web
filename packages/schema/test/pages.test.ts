@@ -3,6 +3,15 @@ import { test } from 'node:test';
 import type { SchemaNode } from '../src/types.js';
 import { pageSchemas } from '../src/pages.js';
 
+function findNode(nodes: readonly SchemaNode[] | undefined, type: string): SchemaNode | null {
+  for (const node of nodes ?? []) {
+    if (node.type === type) return node;
+    const found = findNode(node.children as readonly SchemaNode[] | undefined, type);
+    if (found) return found;
+  }
+  return null;
+}
+
 function findButton(nodes: readonly SchemaNode[] | undefined, label: string): SchemaNode | null {
   for (const node of nodes ?? []) {
     if (node.type === 'button' && node.props?.label === label) return node;
@@ -29,4 +38,13 @@ test('detail page binds sequels data source to the current route series', () => 
   assert.ok(spec, 'sequels data source exists');
   assert.equal(spec.source, 'detail.sequels');
   assert.deepEqual(spec.params, { seriesId: '{$route.params.id}' });
+});
+
+test('play page plays the next episode when the player fires ended', () => {
+  const play = pageSchemas.find((page) => page.id === 'play');
+  assert.ok(play, 'play page exists');
+
+  const videoPlayer = findNode(play.layout.children as SchemaNode[], 'video-player');
+  assert.ok(videoPlayer, 'video-player node exists');
+  assert.deepEqual(videoPlayer.on?.ended, { type: 'play-next' });
 });

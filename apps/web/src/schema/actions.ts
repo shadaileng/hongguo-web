@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router';
 import type { SchemaAction } from '@hongguo/schema';
 import { pinia } from '../stores/pinia';
 import { useSettingsStore } from '../stores/settings';
+import { useDetailStore } from '../stores/detail';
 import { useLibraryStore } from '../stores/library';
 import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
@@ -55,6 +56,27 @@ export function useSchemaActions(
           const seriesId = String(payload?.seriesId ?? scope.seriesId ?? '');
           const vid = String(payload?.vid ?? '');
           if (seriesId && vid) void router.push(`/play/${seriesId}/${vid}`);
+          break;
+        }
+        /** Play the next episode of the series currently on the play page. */
+        case 'play-next': {
+          void (async () => {
+            const current = router.currentRoute.value;
+            const params = current.params as Record<string, string>;
+            const seriesId = String(params.id ?? '');
+            const vid = String(params.vid ?? '');
+            if (!seriesId || !vid) return;
+            const settings = useSettingsStore(pinia);
+            if (!settings.autoplayNext) return;
+            const detail = await useDetailStore(pinia).load(seriesId, settings.source);
+            const index = detail.episodes.findIndex((item) => item.vid === vid);
+            const next = detail.episodes[index + 1];
+            if (!next) {
+              toast.info('已经是最后一集');
+              return;
+            }
+            await router.push(`/play/${next.seriesId ?? seriesId}/${next.vid}`);
+          })();
           break;
         }
         case 'set': {

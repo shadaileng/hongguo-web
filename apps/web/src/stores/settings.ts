@@ -8,6 +8,7 @@ export interface SettingsState {
   mode: LineMode;
   apiBase: string;
   autoplay: boolean;
+  autoplayNext: boolean;
   quality: Quality;
   source: SourceId;
   dark: boolean;
@@ -23,6 +24,7 @@ function defaults(): SettingsState {
     mode: 'bff',
     apiBase: import.meta.env.VITE_API_BASE || 'http://localhost:8787',
     autoplay: true,
+    autoplayNext: true,
     quality: 'auto',
     source: 'hongguo',
     dark: true,
@@ -46,6 +48,7 @@ function sanitize(input: Partial<SettingsState>): Partial<SettingsState> {
   if (QUALITIES.includes(input.quality as Quality)) output.quality = input.quality;
   if (SOURCES.includes(input.source as SourceId)) output.source = input.source;
   if (typeof input.autoplay !== 'undefined') output.autoplay = coerceLike(base.autoplay, input.autoplay) as boolean;
+  if (typeof input.autoplayNext !== 'undefined') output.autoplayNext = coerceLike(base.autoplayNext, input.autoplayNext) as boolean;
   if (typeof input.dark !== 'undefined') output.dark = coerceLike(base.dark, input.dark) as boolean;
   if (typeof input.apiBase === 'string' && input.apiBase.trim()) output.apiBase = input.apiBase.trim();
   return output;
@@ -71,8 +74,8 @@ export const useSettingsStore = defineStore('settings', {
   actions: {
     persist(): void {
       try {
-        const { mode, apiBase, autoplay, quality, source, dark } = this;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, apiBase, autoplay, quality, source, dark }));
+        const { mode, apiBase, autoplay, autoplayNext, quality, source, dark } = this;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, apiBase, autoplay, autoplayNext, quality, source, dark }));
       } catch {
         /* storage may be unavailable */
       }

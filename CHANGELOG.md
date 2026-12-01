@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- 播放页自动连播：视频结束自动切换到下一集，设置页新增「播完一集后自动播放下一集」开关。
+
 ## [0.4.1] - 2026-12-01
 
 ### Fixed
