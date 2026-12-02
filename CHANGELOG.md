@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- 播放页音量记忆：`settings.volume`（0..1）持久化到 localStorage，每次 `<video>` remount 时自动恢复；用户在原生控件上调整音量会回写设置。
+- 播放进度记住：新增 `playback-position` store，按 `vid` 记录 `{ time, duration, savedAt }`，上限 50 条；播放中每 5s 自动保存，暂停/卸载时也保存；重新进入同一集自动 seek 到上次离开的位置；超过 90% 或 30 天以上的条目不再恢复；自然播完自动清掉该条。
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

@@ -13,6 +13,8 @@ export interface SettingsState {
   autoplay: boolean;
   autoplayNext: boolean;
   playbackRate: number;
+  /** Last volume the user set (0..1). Applied on player mount. */
+  volume: number;
   quality: Quality;
   source: SourceId;
   dark: boolean;
@@ -31,6 +33,7 @@ function defaults(): SettingsState {
     autoplay: true,
     autoplayNext: true,
     playbackRate: 1,
+    volume: 1,
     quality: 'auto',
     source: 'hongguo',
     dark: true,
@@ -68,6 +71,10 @@ function sanitize(input: Partial<SettingsState>): Partial<SettingsState> {
     if ((PLAYBACK_RATES as readonly number[]).includes(rate)) output.playbackRate = rate;
   }
   if (typeof input.dark !== 'undefined') output.dark = coerceLike(base.dark, input.dark) as boolean;
+  if (typeof input.volume !== 'undefined') {
+    const vol = Number(input.volume);
+    if (Number.isFinite(vol)) output.volume = Math.min(1, Math.max(0, vol));
+  }
   if (typeof input.apiBase === 'string' && input.apiBase.trim()) output.apiBase = input.apiBase.trim();
   return output;
 }
@@ -92,8 +99,8 @@ export const useSettingsStore = defineStore('settings', {
   actions: {
     persist(): void {
       try {
-        const { mode, apiBase, autoplay, autoplayNext, playbackRate, quality, source, dark } = this;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, apiBase, autoplay, autoplayNext, playbackRate, quality, source, dark }));
+        const { mode, apiBase, autoplay, autoplayNext, playbackRate, volume, quality, source, dark } = this;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, apiBase, autoplay, autoplayNext, playbackRate, volume, quality, source, dark }));
       } catch {
         /* storage may be unavailable */
       }
@@ -106,8 +113,13 @@ export const useSettingsStore = defineStore('settings', {
     set(key: string, value: unknown): void {
       if (!(key in this.$state)) return;
       const state = this.$state as unknown as Record<string, unknown>;
-      const next = coerceLike(state[key], value);
-      state[key] = key === 'playbackRate' ? nearestRate(Number(next)) : next;
+      let next = coerceLike(state[key], value);
+      if (key === 'playbackRate') next = nearestRate(Number(next));
+      else if (key === 'volume') {
+        const vol = Number(next);
+        next = Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : state[key];
+      }
+      state[key] = next;
       this.applyTheme();
       this.persist();
     },

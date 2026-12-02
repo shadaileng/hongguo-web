@@ -643,6 +643,7 @@ export const playPage: PageSchema = {
               poster: '$data.detail.cover',
               autoplay: '$settings.autoplay',
               rate: '$settings.playbackRate',
+              positionVid: '$route.params.vid',
               preloadSeriesId: '$route.params.id',
               preloadCurrentVid: '$route.params.vid',
               preloadNextVid: '$data.next.vid',
