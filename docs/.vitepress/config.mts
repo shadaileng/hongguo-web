@@ -34,6 +34,7 @@ export default defineConfig({
             { text: '14：搜索联想方案', link: '/plans/14-搜索联想方案' },
             { text: '15：近期上新方案', link: '/plans/15-近期上新方案' },
             { text: '16：项目收尾与最终验收方案', link: '/plans/16-项目收尾与最终验收方案' },
+            { text: '17：全局加载与路由缓存方案', link: '/plans/17-全局加载与路由缓存方案' },
           ],
         },
       ],

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- 全局请求加载指示：`stores/loading.ts` 统计所有经 `getApi()` 的请求，顶部 3px 进度条 + 右下角「加载中…」胶囊，80ms 防抖、最短显示 400ms。
+- KeepAlive 路由缓存（按 `route.name`，LRU 8）与 `use-page-data` 5 分钟 TTL、激活感知、并发去重；播放页失活自动暂停。
+
+### Changed
+
+- 自动连播开关从设置页移到播放页，标题/徽标/操作/连播统一为左右布局信息卡；`ToggleField` 新增 `inline` 变体。
+
 ## [0.7.3] - 2026-12-01
 
 ### Fixed
