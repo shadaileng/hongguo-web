@@ -86,7 +86,10 @@ export function createPythonDecoder(options: PythonDecoderOptions = {}): PythonD
       request.resolve({ model: reply.model, userAgent });
     } else {
       const stage = typeof reply.stage === 'string' ? safeCode(reply.stage) : 'PYTHON_DECODER_ERROR';
-      request.reject(new Error(stage));
+      const kind = typeof reply.kind === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(reply.kind)
+        ? reply.kind
+        : '';
+      request.reject(new Error(kind ? `${stage}:${kind}` : stage));
     }
   }
 

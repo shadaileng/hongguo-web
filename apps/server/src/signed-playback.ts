@@ -48,7 +48,9 @@ const PLAY_CACHE_MAX = 64;
 
 function safeErrorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
-  return /^[A-Z][A-Z0-9_]{2,39}$/.test(message) ? message : 'UNKNOWN';
+  // Decoder failures arrive as "<CODE>:<ExceptionClass>"; both parts are
+  // allow-listed so upstream text can never reach the log.
+  return /^[A-Z][A-Z0-9_]{2,39}(?::[A-Za-z0-9_]{1,40})?$/.test(message) ? message : 'UNKNOWN';
 }
 
 /** Only echo ids that match the public shapes; never log arbitrary upstream text. */

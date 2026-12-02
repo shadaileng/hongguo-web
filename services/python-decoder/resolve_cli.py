@@ -458,6 +458,25 @@ def _format_error(error):
     return f"{type(error).__name__}: {str(error)[:240]}"
 
 
+def _error_kind(error):
+    """Only the exception class name is safe to forward to the BFF log."""
+    return re.sub(r"[^A-Za-z0-9_]", "", type(error).__name__)[:40] or "ERROR"
+
+
+def _wire_code(error):
+    """Map an exception to the uppercase code shape the BFF can log safely.
+
+    The BFF only accepts ^[A-Z][A-Z0-9_]{2,39}$, so a raw lowercase stage such
+    as `assets` would degrade to PYTHON_DECODER_ERROR and hide the real cause.
+    """
+    message = str(error)
+    if re.fullmatch(r"[a-z][a-z0-9-]{2,40}", message):
+        code = message.upper().replace("-", "_")
+    else:
+        code = "SDK_STAGE_" + STAGE.upper().replace("-", "_")
+    return code if len(code) <= 40 else "SDK_ERROR_TOO_LONG"
+
+
 def resolve(video, cache, content_type):
     return resolve_one(video, cache, content_type)
 
@@ -514,8 +533,9 @@ def serve(cache):
         except Exception as error:
             reply = {
                 "ok": False,
-                "stage": STAGE,
+                "stage": _wire_code(error),
                 "error": _format_error(error),
+                "kind": _error_kind(error),
             }
         if req_id is not None:
             reply["id"] = req_id
