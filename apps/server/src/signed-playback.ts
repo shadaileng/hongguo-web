@@ -20,6 +20,7 @@ import { createPythonDecoder, type PythonDecoder } from './python-decoder.js';
 export interface SignedPlaybackBridgeOptions {
   enabled: boolean;
   warn?: (message: string) => void;
+  debug?: (message: string) => void;
   pythonDecoderEnabled?: boolean;
   pythonBin?: string;
   pythonDecoder?: PythonDecoder;
@@ -105,6 +106,7 @@ export function createSignedPlaybackBridge(
   const searchClient = createSignedSearchClient({ device, requester });
   const catalogClient = createSignedCatalogClient({ requester });
   const warn = options.warn ?? (() => {});
+  const debug = options.debug ?? (() => {});
   const playCache = new Map<string, CachedPlaySource>();
   const pythonDecoder =
     options.pythonDecoder ??
@@ -175,7 +177,10 @@ export function createSignedPlaybackBridge(
           };
           if (!query.forceRefresh) {
             const cached = playCache.get(cacheKey);
-            if (cached && cached.expiresAt > Date.now()) return cached.source;
+            if (cached && cached.expiresAt > Date.now()) {
+              debug(`play:bridge-cache ${cacheKey}`);
+              return cached.source;
+            }
             if (cached) playCache.delete(cacheKey);
           }
 
@@ -197,6 +202,7 @@ export function createSignedPlaybackBridge(
                 spadeA: chosen.spadeA,
                 ...(decoded.userAgent ? { userAgent: decoded.userAgent } : {}),
               });
+              debug(`play:bridge-sdk ${query.vid} q=${chosen.quality ?? quality}`);
               return remember(toPlaySource(chosen, query.vid, token, quality));
             } catch (error) {
               warn(`Python 解码不可用: ${safeErrorCode(error)}`);
@@ -210,12 +216,15 @@ export function createSignedPlaybackBridge(
             const chosen = selectPlayOption(candidates, quality);
             if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
             const token = mediaProxy.register({ url: chosen.url, spadeA: chosen.spadeA });
+            debug(`play:bridge-signed ${query.vid} q=${chosen.quality ?? quality}`);
             return remember(toPlaySource(chosen, query.vid, token, quality));
           } catch (error) {
             // Never log URLs, tokens or device identity: they are secrets.
             warn(`签名片源不可用: ${safeErrorCode(error)}`);
           }
 
+          // 3. Public web fallback (360p guest channel).
+          debug(`play:bridge-fallback ${query.vid} q=${quality}`);
           return remember(await base.getPlaySource(query));
         },
       };

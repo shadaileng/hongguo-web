@@ -18,6 +18,7 @@ const { app, pythonDecoder } = createApp({
   signedPlaybackEnabled: !['0', 'false'].includes((process.env.SIGNED_PLAYBACK_ENABLED ?? '').toLowerCase()),
   pythonDecoderEnabled: !['0', 'false'].includes((process.env.PYTHON_DECODER_ENABLED ?? '').toLowerCase()),
   pythonBin: process.env.PYTHON_BIN?.trim() || undefined,
+  logLevel: (process.env.LOG_LEVEL as 'debug' | 'info' | 'warn' | 'error' | undefined) ?? 'info',
   cache: persistentCache ?? undefined,
 });
 

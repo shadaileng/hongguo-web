@@ -9,10 +9,12 @@ import {
   HongguoError,
   createConsoleLogger,
   createNodeHongguoClient,
+  parseLogLevel,
   type CachePort,
   type CatalogQuery,
   type DetailQuery,
   type HongguoApi,
+  type LogLevel,
   type PlayQuery,
   type SearchQuery,
 } from '@hongguo/core/node';
@@ -28,6 +30,8 @@ export interface AppOptions {
   pythonDecoderEnabled?: boolean;
   pythonBin?: string;
   cache?: CachePort;
+  /** Log level for the BFF console logger (default `info`). */
+  logLevel?: LogLevel;
 }
 
 export interface AppContext {
@@ -71,9 +75,14 @@ function rateLimiter(windowMs = 60_000, max = 180) {
 }
 
 export function createApp(options: AppOptions = {}): AppContext {
+  const logger = createConsoleLogger('[bff]', {
+    level: parseLogLevel(process.env.LOG_LEVEL, options.logLevel ?? 'info'),
+    timestamp: 'iso',
+  });
   const signed = createSignedPlaybackBridge({
     enabled: options.signedPlaybackEnabled !== false,
     warn: (message) => logger.warn(message),
+    debug: (message) => logger.debug(message),
     pythonDecoderEnabled: options.pythonDecoderEnabled,
     pythonBin: options.pythonBin,
   });

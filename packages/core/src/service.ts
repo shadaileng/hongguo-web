@@ -446,10 +446,14 @@ export class HongguoService {
     const vid = normalizeVid(query.vid);
     if (!vid) throw new HongguoError('无效的分集视频 ID', 'input');
     const seriesId = query.seriesId ? normalizeSeriesId(query.seriesId) : '';
+    this.logger.debug('play:start', vid, `series=${seriesId || '-'}`, `quality=${query.quality ?? 'auto'}`, `refresh=${query.forceRefresh ? '1' : '0'}`);
     const key = `play:${vid}`;
     if (!query.forceRefresh) {
       const cached = this.cache.get<PlaySource>(key);
-      if (cached) return cached;
+      if (cached) {
+        this.logger.debug('play:cache-hit', vid, `source=${cached.source}`, `quality=${cached.quality}`);
+        return cached;
+      }
     }
 
     let lastError: unknown;
@@ -467,6 +471,7 @@ export class HongguoService {
         now: this.clock.now(),
       });
       if (source) {
+        this.logger.debug('play:resolved', vid, `source=${source.source}`, `quality=${source.quality}`, `cache=set`);
         this.cache.set(key, source, this.playTtlMs);
         return source;
       }
