@@ -52,7 +52,7 @@ docker compose up -d --build
 | 命令 | 说明 |
 |------|------|
 | `pnpm run build` | 构建 packages + 服务端类型检查 + web 生产构建 |
-| `pnpm test` | 运行全仓单元测试（core 43 + schema 9 + signing 55） |
+| `pnpm test` | 运行全仓单元测试（core 49 + schema 9 + signing 55） |
 | `pnpm run typecheck` | 全仓类型检查 |
 | `pnpm run docs:dev` | 本地预览文档站 |
 | `pnpm run docs:build` | 构建文档站 |

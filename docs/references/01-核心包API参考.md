@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.14 |
+> | 文档版本 | v1.0.15 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-11-27 |
+> | 最后更新 | 2026-12-02 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-02 | v1.0.15 | §5/§6 补充 `Logger` 级别与时间戳选项（`LogLevel`、`LOG_LEVELS`、`ConsoleLoggerOptions`、`parseLogLevel`）；BFF 新增 `LOG_LEVEL` 环境变量 |
 > | 2026-11-29 | v1.0.14 | §12.3 补充 App 签名搜索兜底 |
 > | 2026-11-29 | v1.0.13 | 新增续作接口与 `DramaDetail.social` / `seasonGroupId` / `recommendations` |
 > | 2026-11-28 | v1.0.12 | `quality` 参数支持 6 档；`PlayQuery` 与设置页同步 |
@@ -167,6 +168,19 @@ interface Logger {
   error(message: string, ...args: unknown[]): void;
 }
 
+type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+const LOG_LEVELS: readonly LogLevel[];            // ['debug','info','warn','error']
+function parseLogLevel(value: string | undefined, fallback?: LogLevel): LogLevel;
+// 大小写不敏感（`DEBUG`/`Info` 均可）；空白/非法值回落 fallback（默认 'info'）。
+
+interface ConsoleLoggerOptions {
+  level?: LogLevel;                    // 最低打印级别，默认 'info'
+  timestamp?: 'iso' | 'local' | 'none'; // 时间戳前缀，默认不带
+  // 'iso'    → 2026-12-02T04:21:31.297Z
+  // 'local'  → 2026-12-02 04:21:31.297Z（UTC 格式、本地语义保留 T→空格）
+  // 'none'   → 无时间戳
+}
+
 interface CryptoPort {
   randomBytes(size: number): Uint8Array;
   md5(data: string | Uint8Array): string;   // 小写 hex
@@ -188,9 +202,18 @@ createFetchHttpClient(options?: {
 }): HttpClient
 
 createMemoryCache(now?: () => number, limit = 256): CachePort
-createConsoleLogger(prefix?: string): Logger
+createConsoleLogger(prefix?: string, options?: ConsoleLoggerOptions): Logger
 silentLogger: Logger
 ```
+
+BFF（`apps/server`）用法：`LOG_LEVEL` 环境变量控制级别，`iso` 时间戳自动开启。
+
+```bash
+LOG_LEVEL=debug pnpm start   # 显示 debug/info/warn/error
+LOG_LEVEL=warn  pnpm start   # 只显示 warn/error（排障最小输出）
+```
+
+日志行形如：`2026-12-02T04:21:31.297Z [bff] detail:fetch https://...`
 
 ### 6.2 Node 入口
 

@@ -65,10 +65,10 @@ docs/
 | 全局加载与路由缓存方案 | v1.0.1 | 方案 | [plans/17](./plans/17-全局加载与路由缓存方案.md) | 全局请求进度条与「加载中」胶囊、KeepAlive 路由缓存与 5 分钟刷新 TTL | 🏁 已完成 |
 | 总体架构与模块划分 | v1.5.9 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`）、端口适配器与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.0.0 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建整个项目的分阶段步骤、配置原文、关键算法与验收清单 | 🚧 进行中 |
-| 本地开发与运行 | v1.4.37 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量与排障 | 🚧 进行中 |
+| 本地开发与运行 | v1.4.38 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量与排障 | 🚧 进行中 |
 | Docker 部署与 Compose 管理 | v1.0.0 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、环境变量、`/data` 持久化与排障 | 🚧 进行中 |
 | 核心包 API 参考 | v1.0.14 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`、BFF REST 与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.5.3 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制与待办 | 🚧 持续维护 |
+| 原项目移植进度跟踪 | v1.5.4 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制与待办 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 
@@ -139,6 +139,7 @@ docs/
 | 0.9.0 | v1.40.0 | 新增 Docker 单镜像部署与 docker-compose 编排（guides/02），`/data` 命名卷持久化缓存与设备材料 |
 | 0.10.0 | v1.41.0 | 播放页新增倍速选择（0.75×–2×），设置持久化并跨集生效 |
 | 0.10.1 | v1.41.1 | 修复签名片源解析：`parseSignedPlayResponse` 兼容 preload 路由的 JSON 字符串 `video_model` + 数组 `video_list`，1080p 经 V5 签名路由恢复可用 |
+| 0.10.2 | v1.42.0 | 日志系统增强：`LOG_LEVEL` 环境变量（`debug`/`info`/`warn`/`error`，默认 `info`），ISO 时间戳前缀；`play:bridge-*` 与 `play:*` 诊断日志 |
 
 
 ## 执行进度

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.2] - 2026-12-02
+
+### Added
+
+- 日志系统增强：`createConsoleLogger(prefix, { level, timestamp })` 支持级别过滤（`debug`/`info`/`warn`/`error`）与时间戳前缀（`iso`/`local`/`none`）；新增 `parseLogLevel`、`LOG_LEVELS`、`LogLevel` 类型导出。
+- BFF 新增 `LOG_LEVEL` 环境变量（默认 `info`，大小写不敏感）；`LOG_LEVEL=debug` 显示取数/播放链路细节（`detail:fetch`、`play:start`、`play:bridge-sdk/signed/fallback` 等），ISO 时间戳前缀。
+- `signed-playback.ts` 新增 `debug` 回调与 `play:bridge-*` 诊断日志；`service.ts` 新增 `play:start` / `play:cache-hit` / `play:resolved` 日志点。
+- 新增 `packages/core/test/logger.test.ts` 单测（6 用例），覆盖级别过滤、时间戳格式、参数透传与静默 logger。
+
 ## [0.10.1] - 2026-12-02
 
 ### Fixed
