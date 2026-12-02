@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.3] - 2026-12-02
+
+### Fixed
+
+- 修复 Docker 构建：`Dockerfile` PIP_MIRROR 多行 `echo` 导致解析失败；`APT_MIRROR` 源改用 `http` + `[trusted=yes]`，避免 HTTPS 证书未安装时构建卡住；清空 `debian.sources`，统一走阿里云源。
+- 修复 Web 非 localhost 部署 CORS：`settings.apiBase` 默认改为空字符串（相对路径），BFF 与前端同源部署时不再跨域。
+
 ## [0.10.2] - 2026-12-02
 
 ### Added

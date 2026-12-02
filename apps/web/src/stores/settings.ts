@@ -26,7 +26,8 @@ const SOURCES: SourceId[] = ['hongguo', 'dramabox', 'reelshort', 'hema', 'xifan'
 function defaults(): SettingsState {
   return {
     mode: 'bff',
-    apiBase: import.meta.env.VITE_API_BASE || 'http://localhost:8787',
+    // 留空表示使用相对路径（同源 BFF），避免非 localhost 部署时跨域/CORS 问题
+    apiBase: import.meta.env.VITE_API_BASE || '',
     autoplay: true,
     autoplayNext: true,
     playbackRate: 1,
