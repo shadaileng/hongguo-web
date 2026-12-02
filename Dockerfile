@@ -69,12 +69,9 @@ RUN if [ -n "$APT_MIRROR" ]; then \
 
 # 国内加速：通过 PIP_MIRROR arg 控制是否使用 pip 国内镜像。
 ARG PIP_MIRROR=
+COPY services/python-decoder/requirements.txt /tmp/python-requirements.txt
 RUN if [ -n "$PIP_MIRROR" ]; then \
-      echo '[global]
-timeout = 60
-index-url = https://pypi.tuna.tsinghua.edu.cn/simple
-extra-index-url = https://mirrors.aliyun.com/pypi/simple/
-no-cache-dir = false' > /etc/pip.conf; \
+      printf '[global]\ntimeout = 60\nindex-url = https://pypi.tuna.tsinghua.edu.cn/simple\nextra-index-url = https://mirrors.aliyun.com/pypi/simple/\n' > /etc/pip.conf; \
     fi \
   && python3 -m venv /opt/python-decoder \
   && /opt/python-decoder/bin/pip install --no-cache-dir --upgrade pip \
