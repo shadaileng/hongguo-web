@@ -25,6 +25,7 @@ interface PendingRequest {
   resolve: (value: PythonDecodeResult) => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
+  video: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 25_000;
@@ -57,8 +58,10 @@ export function createPythonDecoder(options: PythonDecoderOptions = {}): PythonD
   const pending = new Map<number, PendingRequest>();
 
   function failAll(error: Error): void {
+    const code = safeCode(error.message);
     for (const request of pending.values()) {
       clearTimeout(request.timer);
+      warn(`python-decoder:fail ${code} decode=${request.video}`);
       request.reject(error);
     }
     pending.clear();
@@ -145,7 +148,7 @@ export function createPythonDecoder(options: PythonDecoderOptions = {}): PythonD
           reject(new Error('PYTHON_DECODER_TIMEOUT'));
           active.kill();
         }, timeoutMs);
-        pending.set(id, { resolve, reject, timer });
+        pending.set(id, { resolve, reject, timer, video: String(video) });
         active.stdin.write(`${JSON.stringify({ id, cmd: 'decode', video: String(video) })}\n`);
       });
     },

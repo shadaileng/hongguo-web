@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.15.0] - 2026-12-02
+
+### Added
+
+- SDK 材料稳定自动下载：新增 `services/python-decoder/sdk_assets_online.py`，从官网 zlink 落地页动态解析当前 APK 地址，从标准 zip 条目提取 `libmetasec_ml.so` 与 `sdk-app-config.encoded`，经长度 + SHA256 校验后缓存；解决固定 APK 地址失效导致的新环境无法解码问题。实测空缓存自动下载 4.5 秒、解码返回 5 档清晰度。
+- 播放链路日志增强：请求级 `rid` 关联同次播放，`play:start` / `decode-vid` / `bridge-*` / `resolved` 输出 `vid`、`decode`、耗时与来源；SDK/签名/公开 fallback 失败日志补齐上下文，Python sidecar 退出日志带数字 vid。
+- Vite 监听 `0.0.0.0` 并放行 `allowedHosts`，适配 CloudStudio 等远程容器的端口扫描与代理域名。
+
+### Fixed
+
+- 修复 Linux/CloudStudio/Docker 上 `account-codec-integrity-failed`：TTEncrypt hash 校验前归一化 CRLF/LF，Windows 与 POSIX 检出均可通过。
+- 修复 Vite 开发服务器在远程容器内只绑 localhost 导致端口无法被扫描访问的问题。
+
 ## [0.14.0] - 2026-12-02
 
 ### Added

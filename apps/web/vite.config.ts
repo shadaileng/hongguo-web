@@ -10,8 +10,12 @@ export default defineConfig({
     },
   },
   server: {
+    // CloudStudio / remote containers scan ports bound to all interfaces.
+    host: '0.0.0.0',
     port: 5173,
     strictPort: false,
+    // CloudStudio replaces the Host header with its own proxy domain.
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: process.env.BFF_URL ?? 'http://localhost:8787',

@@ -124,7 +124,7 @@ interface CryptoPort { randomBytes, md5, sm3 }
 
 | 层级 | 路径 | 说明 |
 |------|------|------|
-| ① Python SDK | BFF → stdio sidecar → 官方 SDK | 全剧集、1080p HEVC；材料 hash 校验，失败降级 |
+| ① Python SDK | BFF → stdio sidecar → 官方 SDK | 全剧集、1080p HEVC；SDK 材料首次使用时从官网动态下载并按 hash 校验，失败降级 |
 | ② V5 签名 | BFF → 签名 App 路由 | 兼容 `video_list` 对象 / 数组两种响应形态 |
 | ③ 公开 fallback | BFF → 公开接口 | 360p，兜底可用 |
 

@@ -124,6 +124,15 @@ def _download(name, client_factory):
     return _verify(result, *FILES[name])
 
 
+def _download_online(name, client_factory):
+    """Prefer the current zlink APK; fall back to the pinned legacy Range URL."""
+    try:
+        from sdk_assets_online import fetch_materials
+        return fetch_materials(client_factory)[name]
+    except Exception:
+        return _download(name, client_factory)
+
+
 def load_assets(directory, *, allow_download=False, client_factory=None):
     root = Path(directory)
     if not root.is_absolute() or root.is_symlink():
@@ -144,7 +153,7 @@ def load_assets(directory, *, allow_download=False, client_factory=None):
             results[name] = _verify(target.read_bytes(), size, digest)
             continue
         if not allow_download: raise SdkAssetsError('sdk-materials-not-installed')
-        data = _download(name, client_factory)
+        data = _download_online(name, client_factory)
         handle, temporary = tempfile.mkstemp(prefix='.sdk-', suffix='.tmp', dir=root)
         try:
             with os.fdopen(handle, 'wb') as file:
