@@ -3,10 +3,17 @@ import { computed } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { appNav } from '@hongguo/schema';
 import { useSettingsStore } from './stores/settings';
+import { useLoadingStore } from './stores/loading';
+import { useDelayedFlag } from './composables/use-delayed-flag';
 import ToastHost from './components/ui/ToastHost.vue';
+import GlobalLoadingBar from './components/GlobalLoadingBar.vue';
 
 const settings = useSettingsStore();
+const loading = useLoadingStore();
 const route = useRoute();
+
+/** Debounced so quick cached responses don't flash the indicator. */
+const showLoading = useDelayedFlag(() => loading.active);
 
 function isActive(to: string): boolean {
   return to === '/' ? route.path === '/' : route.path.startsWith(to);
@@ -17,6 +24,8 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
 
 <template>
   <div class="flex min-h-screen flex-col">
+    <GlobalLoadingBar :visible="showLoading" />
+
     <header class="sticky top-0 z-30 border-b border-line bg-app">
       <div class="mx-auto flex w-full max-w-7xl items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
         <RouterLink to="/" class="focus-ring flex items-center gap-2 rounded-xl">
@@ -55,7 +64,11 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
     </header>
 
     <div class="flex-1">
-      <RouterView />
+      <RouterView v-slot="{ Component, route: currentRoute }">
+        <KeepAlive :max="8">
+          <component :is="Component" :key="String(currentRoute.name ?? currentRoute.path)" />
+        </KeepAlive>
+      </RouterView>
     </div>
 
     <footer class="border-t border-line py-8 text-center text-xs leading-6 text-muted">

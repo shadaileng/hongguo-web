@@ -16,7 +16,7 @@ const route = useRoute();
 const router = useRouter();
 const settings = useSettingsStore(pinia);
 const schema = computed<PageSchema | undefined>(() => resolvePageSchema(props.schemaId));
-const { state, reload, updating } = usePageData(schema);
+const { state, reload } = usePageData(schema);
 
 const ctx = computed<RuntimeContext>(() => ({
   route: {
@@ -69,14 +69,6 @@ watch(
 </script>
 
 <template>
-  <div
-    v-if="updating && schema"
-    class="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-line"
-    aria-hidden="true"
-  >
-    <div class="h-full w-1/2 animate-pulse bg-accent" />
-  </div>
-
   <div v-if="!schema" class="mx-auto max-w-3xl px-4 py-24 text-center text-muted">
     页面 schema 不存在。
   </div>

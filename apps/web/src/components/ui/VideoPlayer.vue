@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onDeactivated, ref } from 'vue';
 import type { ActionMap } from './types';
 
 const props = withDefaults(
@@ -10,6 +11,14 @@ const props = withDefaults(
   }>(),
   { src: '', poster: '', autoplay: false },
 );
+
+const video = ref<HTMLVideoElement | null>(null);
+
+/** KeepAlive 缓存播放页时暂停，避免离开后后台继续播放/出声。 */
+onDeactivated(() => {
+  const element = video.value;
+  if (element && !element.paused) element.pause();
+});
 
 /** Pass the native `ended` event through so the page can play the next episode. */
 function ended(event?: Event): void {
@@ -23,6 +32,7 @@ function ended(event?: Event): void {
   >
     <video
       v-if="src"
+      ref="video"
       :key="src"
       :src="src"
       :poster="poster"

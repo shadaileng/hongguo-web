@@ -1,4 +1,4 @@
-import { onMounted, reactive, watch, type ComputedRef } from 'vue';
+import { onActivated, onMounted, reactive, watch, type ComputedRef } from 'vue';
 import { useRoute } from 'vue-router';
 import type { PageDataState, PageSchema } from '@hongguo/schema';
 import { pinia } from '../stores/pinia';
@@ -12,6 +12,19 @@ import {
   type RuntimeContext,
 } from './runtime';
 
+/**
+ * Cached pages are reused instantly when navigating back. Data older than this
+ * is refreshed in the background (old content stays on screen, top bar shows).
+ */
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Pages backed by local, frequently mutated data (favorites / history / form
+ * state) bypass the TTL: their instance stays cached for instant DOM restore,
+ * but the data source always re-reads the store on activation.
+ */
+const VOLATILE_PAGES = new Set(['library', 'history', 'settings', 'editor']);
+
 export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   const route = useRoute();
   const settings = useSettingsStore(pinia);
@@ -19,6 +32,14 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   let token = 0;
   /** 已至少成功渲染过一次后，后续切换（如 tab/query 变化）保留旧内容，避免整页闪骨架。 */
   const hasRendered = reactive({ value: false });
+
+  /**
+   * Route-level cache bookkeeping. `activeSignature` is the context whose data
+   * is currently on screen; `inFlight` prevents duplicate parallel reloads.
+   */
+  let activeSignature = '';
+  let activeLoadedAt = 0;
+  let inFlight = '';
 
   function buildContext(): RuntimeContext {
     return {
@@ -33,11 +54,41 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     };
   }
 
-  /** 非首次的「静默刷新」标志：保留旧内容，仅在顶部显示细进度条。 */
+  /** 非首次的「静默刷新」标志：保留旧内容，由全局顶部进度条提示。 */
   const updating = reactive({ value: false });
 
+  /**
+   * 当前路由是否仍指向本页面实例。KeepAlive 会保留多个页面实例，
+   * 被缓存的页面不应该响应其它页面的导航。
+   */
+  function isCurrentPage(): boolean {
+    return Boolean(schema.value && route.name === schema.value.id);
+  }
+
+  /** 影响取数的上下文指纹：页面、路由参数/查询与数据源设置。 */
+  function signature(): string {
+    return [
+      schema.value?.id ?? '',
+      route.fullPath,
+      settings.mode,
+      settings.apiBase,
+      settings.source,
+      settings.quality,
+    ].join('|');
+  }
+
+  /** 路由/设置变化或缓存过期时取数；命中缓存且未过期则直接复用。 */
+  function maybeReload(): void {
+    if (!isCurrentPage()) return;
+    const sig = signature();
+    if (sig === inFlight) return;
+    const cacheable = !VOLATILE_PAGES.has(schema.value?.id ?? '');
+    const fresh = cacheable && sig === activeSignature && Date.now() - activeLoadedAt < CACHE_TTL_MS;
+    if (fresh) return;
+    void reload();
+  }
+
   async function reload(): Promise<void> {
-    const current = ++token;
     const page = schema.value;
     if (!page) {
       state.loading = false;
@@ -45,8 +96,14 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
       state.errorKind = 'input';
       return;
     }
+    // Ignore reloads triggered by actions of a page that is no longer active.
+    if (!isCurrentPage()) return;
 
-    // 首次加载才整页骨架；后续重载入保留旧内容，仅显示「更新中」细条。
+    const sig = signature();
+    const current = ++token;
+    inFlight = sig;
+
+    // 首次加载才整页骨架；后续重载入保留旧内容，由全局顶部进度条提示刷新。
     if (hasRendered.value) {
       state.loading = false;
       updating.value = true;
@@ -91,17 +148,28 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     state.loading = false;
     updating.value = false;
     hasRendered.value = true;
+    inFlight = '';
+
+    // Only a successful load counts as fresh, so failed pages retry on return.
+    if (!error) {
+      activeSignature = sig;
+      activeLoadedAt = Date.now();
+    }
   }
 
-  onMounted(() => {
-    void reload();
-  });
+  onMounted(maybeReload);
+  // KeepAlive 页面重新激活时复用缓存；过期则后台刷新（保留旧内容）。
+  onActivated(maybeReload);
 
   watch(
-    () => [route.fullPath, settings.mode, settings.apiBase],
-    () => {
-      void reload();
-    },
+    () => [
+      route.fullPath,
+      settings.mode,
+      settings.apiBase,
+      settings.source,
+      settings.quality,
+    ],
+    () => maybeReload(),
   );
 
   return { state, reload, hasRendered, updating };
