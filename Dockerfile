@@ -4,8 +4,10 @@
 #   Node BFF (serves apps/web/dist + /api/*) spawns the Python decoder over stdio.
 #   The decoder never listens on a port, so only 8787 is exposed.
 #
-# Build:  docker build -t hongguo-web:latest .
+# Build:  docker build --build-arg APT_MIRROR=1 --build-arg PIP_MIRROR=1 -t hongguo-web:latest .
 # Run:    docker run --rm -p 8787:8787 -v hongguo-data:/data hongguo-web:latest
+#
+# 国内加速：设置 APT_MIRROR=1 / PIP_MIRROR=1 开关，分别使用阿里云 debian 源、清华+阿里 PyPI 源。
 
 ARG NODE_IMAGE=node:24-bookworm-slim
 
@@ -45,8 +47,19 @@ ENV NODE_ENV=production \
     PYTHON_BIN=/opt/python-decoder/bin/python \
     PYTHONDONTWRITEBYTECODE=1
 
-# bookworm ships Python 3.11, which is what the vendored SDK assets are tested on.
-RUN apt-get update \
+# 国内加速：在构建时通过 APT_MIRROR arg 控制是否使用阿里云 debian 镜像。
+#   docker build --build-arg APT_MIRROR=1 -t hongguo-web:latest .
+#   不传 APT_MIRROR 则保持官方源（保持默认不变）。
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then \
+      printf 'deb https://mirrors.aliyun.com/debian/ bookworm main contrib non-free non-free-firmware\
+' > /etc/apt/sources.list; \
+      printf 'deb https://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free non-free-firmware\
+' >> /etc/apt/sources.list; \
+      printf 'deb https://mirrors.aliyun.com/debian/ bookworm-backports main contrib non-free non-free-firmware\
+' >> /etc/apt/sources.list; \
+    fi \
+  && apt-get update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
     passwd \
@@ -54,9 +67,16 @@ RUN apt-get update \
     python3-venv \
   && rm -rf /var/lib/apt/lists/*
 
-# Dedicated venv keeps the decoder deps isolated from the distro Python.
-COPY services/python-decoder/requirements.txt /tmp/python-requirements.txt
-RUN python3 -m venv /opt/python-decoder \
+# 国内加速：通过 PIP_MIRROR arg 控制是否使用 pip 国内镜像。
+ARG PIP_MIRROR=
+RUN if [ -n "$PIP_MIRROR" ]; then \
+      echo '[global]
+timeout = 60
+index-url = https://pypi.tuna.tsinghua.edu.cn/simple
+extra-index-url = https://mirrors.aliyun.com/pypi/simple/
+no-cache-dir = false' > /etc/pip.conf; \
+    fi \
+  && python3 -m venv /opt/python-decoder \
   && /opt/python-decoder/bin/pip install --no-cache-dir --upgrade pip \
   && /opt/python-decoder/bin/pip install --no-cache-dir -r /tmp/python-requirements.txt \
   && rm -f /tmp/python-requirements.txt

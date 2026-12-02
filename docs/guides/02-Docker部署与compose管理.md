@@ -3,18 +3,19 @@
 > **本页信息**
 >
 > | 项目 | 内容 |
-> |------|------|
+> |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.0.0 |
+> | 文档版本 | v1.1.0 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-02 |
-> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、运维与排障 |
+> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、运维与排障、国内软件源加速 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
+> | 2026-12-02 | v1.1.0 | 新增：构建时通过 `APT_MIRROR`（apt 源）和 `PIP_MIRROR`（pip 源）开关打开国内加速节点 |
 >
 > **关联文档**：[本地开发与运行](./01-本地开发与运行.md)、[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md)、[总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
 
@@ -30,8 +31,8 @@
 │    └── spawn stdio ──────►   python /opt/python-decoder/bin/python    │
 │                              services/python-decoder/decode_service.py│
 └──────────────────────────────────────────────────────────────────────┘
-              │                                   │
-       $HOST_PORT:8787                    /data（命名卷，可写）
+               │                                   │
+        $HOST_PORT:8787                    /data（命名卷，可写）
 ```
 
 - 只暴露 **8787** 一个端口；前端静态资源由 BFF 直接托管，不需要单独 Nginx。
@@ -54,6 +55,29 @@
 - **为什么用 Python 3.11**：`services/python-decoder/README.md` 标注依赖在 3.11 实测通过；bookworm 的 `python3` 正好是 3.11。
 - **非 root**：容器内创建 `app`（uid/gid `10001`），只对 `/data` 授权，进程以 `USER app` 运行。
 - **构建上下文瘦身**：`.dockerignore` 排除 `node_modules`、`**/dist`、`**/.venv`、`__pycache__`、`docs`、测试与 `.env*`。
+
+### 2.1 国内软件源加速（apt + pip）
+
+构建时通过 **build arg** 控制是否在容器内换源；不传则保持 Debian 官方源不变。
+
+| build arg | 可用值 | 说明 |
+|:----------|:-------|:-----|
+| `APT_MIRROR` | `1`（开启）/ 不传（关闭） | 开启后 `sources.list` 换为阿里云 debian 镜像（含 updates / backports） |
+| `PIP_MIRROR` | `1`（开启）/ 不传（关闭） | 开启后 pip 全局设为清华 + 阿里 PyPI 镜像 |
+
+用法（单独构建，不通过 compose）：
+
+```bash
+docker build --build-arg APT_MIRROR=1 --build-arg PIP_MIRROR=1 -t hongguo-web:latest .
+```
+
+打开加速后构建的大致步骤：
+
+1. `apt-get update` 拉取阿里云 debian 镜像的包列表；
+2. 通过 pip 的清华 + 阿里镜像安装 `requirements.txt` 中的包，拉利用 `--no-cache-dir` 保持镜像体积；
+3. 安装成功后清理下载文件，避免 `apt-get` 列表与 pip 缓存撑大镜像。
+
+> 💡 **注意**：如果 `apt-get update` 超时或下载个别 `deb` 包失败（网络偶尔抖动），可以重试运行一次。若因为 `pycryptodome` 等包需要编译，开启 `--no-cache-dir` 和清华源后通常 2–5 分钟能完成。
 
 ## 3. 快速开始（docker compose）
 
@@ -163,6 +187,8 @@ node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1
 | 解码总是失败 | 容器需要**出网**（设备注册 + SDK 材料下载）；检查宿主机网络/代理；失败会降级为公开片源 |
 | 重建后设备信息与缓存丢失 | 是否用了 `docker compose down -v`，或没挂 `/data` |
 | 构建卡在 `pnpm install` | 构建阶段需要访问 npm registry；国内环境可配 `registry` 镜像后再构建 |
+| 构建时 apt-get 下载缓慢/超时 | 检查 `APT_MIRROR` 是否传了 `1`，以及宿主机网络/代理设置 |
+| 构建时 pip 拉包缓慢/失败 | 检查 `PIP_MIRROR` 是否传了 `1`，可尝试 `--no-cache-dir` 加清华源 |
 | 宿主机 8787 被占用 | 改 `.env` 的 `HOST_PORT=18787`，不要改容器内端口 |
 
 ## 9. 安全边界
@@ -180,3 +206,4 @@ node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1
 | `pnpm run build`（宿主机） | ✅ 通过（packages + server typecheck + web build） |
 | Dockerfile / compose 语法自检 | ✅ 人工复核（多阶段、非 root、健康检查、卷与日志轮转） |
 | `docker compose config` / 实际构建运行 | ⚠️ 当前开发环境未安装 Docker，未在本地实跑；首次部署时请执行 `docker compose up -d --build` 并用 `docker compose ps` 确认 `(healthy)` |
+| apt/pip 国内源加速 | ⚠️ 架构与文档已完成；未实际构建测试（Docker 未安装，需首次部署时验证） |
