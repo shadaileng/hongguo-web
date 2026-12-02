@@ -18,6 +18,7 @@ docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/reference/
 .opencode/
+.codebuddy/
 
 # launcher pid file
 .dev-pids.json

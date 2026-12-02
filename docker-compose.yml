@@ -35,7 +35,8 @@ services:
       CACHE_DB: /data/cache.sqlite
       PYTHON_DECODER_CACHE_DIR: /data/python-decoder
     volumes:
-      # 持久化 SQLite 缓存与 Python SDK 设备材料，重建容器不丢失。
+      # 持久化 SQLite 缓存、Python SDK 设备材料与官方二进制材料，重建容器不丢失。
+      # SDK 材料可直接放入卷的 /data/python-decoder/（见 guides/02 §5.1）。
       - hongguo-data:/data
     healthcheck:
       test:

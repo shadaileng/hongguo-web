@@ -48,8 +48,18 @@ const PLAY_CACHE_MAX = 64;
 
 function safeErrorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
-  return /^[A-Z][A-Z0-9_]{2,39}$/.test(message) ? message : 'UNKNOWN';
+  // Decoder failures arrive as "<CODE>:<ExceptionClass>"; both parts are
+  // allow-listed so upstream text can never reach the log.
+  return /^[A-Z][A-Z0-9_]{2,39}(?::[A-Za-z0-9_]{1,40})?$/.test(message) ? message : 'UNKNOWN';
 }
+
+/** Only echo ids that match the public shapes; never log arbitrary upstream text. */
+function safeId(value: unknown): string {
+  const text = String(value ?? '');
+  return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : '<redacted>';
+}
+
+let nextPlayRequestId = 1;
 
 /** Maps a public `v1_*` token to the numeric App vid used by the SDK decoder. */
 async function resolveDecodeVid(base: HongguoApi, query: PlayQuery): Promise<string | null> {
@@ -159,26 +169,32 @@ export function createSignedPlaybackBridge(
           ? (series, options) => base.findSequels!(series, options)
           : undefined,
         async getPlaySource(query) {
+          const rid = `play-${nextPlayRequestId++}`;
+          const vid = safeId(query.vid);
+          const seriesId = safeId(query.seriesId ?? '-');
+          const startedAt = Date.now();
           let quality: Quality = 'auto';
           try {
             quality = normalizeQuality(query.quality ?? 'auto');
           } catch {
             // An unsupported UI value must not break playback.
           }
+          debug(`play:start rid=${rid} vid=${vid} series=${seriesId} q=${quality} src=${safeId(query.source ?? '-')} refresh=${query.forceRefresh === true}`);
 
           const cacheKey = `${String(query.vid)}|${quality}`;
-          const remember = (source: PlaySource): PlaySource => {
+          const remember = (source: PlaySource, via: string): PlaySource => {
             if (playCache.size >= PLAY_CACHE_MAX) {
               const oldest = playCache.keys().next().value;
               if (oldest) playCache.delete(oldest);
             }
             playCache.set(cacheKey, { source, expiresAt: Date.now() + PLAY_CACHE_TTL_MS });
+            debug(`play:resolved rid=${rid} vid=${vid} via=${via} q=${source.quality} ms=${Date.now() - startedAt}`);
             return source;
           };
           if (!query.forceRefresh) {
             const cached = playCache.get(cacheKey);
             if (cached && cached.expiresAt > Date.now()) {
-              debug(`play:bridge-cache ${cacheKey}`);
+              debug(`play:cache-hit rid=${rid} vid=${vid} q=${quality} via=cache ms=${Date.now() - startedAt}`);
               return cached.source;
             }
             if (cached) playCache.delete(cacheKey);
@@ -187,11 +203,14 @@ export function createSignedPlaybackBridge(
           // Resolve the numeric App vid once. Guest `v1_*` tokens need the
           // detail cache; external sources and unknown vids skip the SDK path.
           const decodeVid = pythonDecoder.enabled ? await resolveDecodeVid(base, query) : null;
+          const decodeLabel = safeId(decodeVid ?? '-');
+          debug(`play:decode-vid rid=${rid} vid=${vid} decode=${decodeLabel} enabled=${pythonDecoder.enabled}`);
 
           // 1. Python decode sidecar (official SDK digest protocol). It is the
           //    only channel that works in the current network and avoids the
           //    ~10s delay from the failing V5 routes.
           if (decodeVid) {
+            const stageStart = Date.now();
             try {
               const decoded = await pythonDecoder.decode(decodeVid);
               const candidates = parseSdkPlayResponse(decoded.model, decodeVid);
@@ -202,30 +221,40 @@ export function createSignedPlaybackBridge(
                 spadeA: chosen.spadeA,
                 ...(decoded.userAgent ? { userAgent: decoded.userAgent } : {}),
               });
-              debug(`play:bridge-sdk ${query.vid} q=${chosen.quality ?? quality}`);
-              return remember(toPlaySource(chosen, query.vid, token, quality));
+              debug(`play:bridge-sdk rid=${rid} vid=${vid} decode=${decodeLabel} q=${chosen.quality ?? quality} ms=${Date.now() - stageStart}`);
+              return remember(toPlaySource(chosen, query.vid, token, quality), 'sdk');
             } catch (error) {
-              warn(`Python 解码不可用: ${safeErrorCode(error)}`);
+              // Never log URLs, tokens or device identity: they are secrets.
+              warn(`Python 解码不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} decode=${decodeLabel} q=${quality} ms=${Date.now() - stageStart}`);
             }
+          } else {
+            debug(`play:sdk-skip rid=${rid} vid=${vid} reason=${pythonDecoder.enabled ? 'no-decode-vid' : 'disabled'}`);
           }
 
           // 2. Signed V5 routes: kept as a fallback for networks where the SDK
           //    channel is unavailable but the official V5 endpoints answer.
+          const signedStart = Date.now();
           try {
             const candidates = await signed.fetchPlayOptions(query.vid);
             const chosen = selectPlayOption(candidates, quality);
             if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
             const token = mediaProxy.register({ url: chosen.url, spadeA: chosen.spadeA });
-            debug(`play:bridge-signed ${query.vid} q=${chosen.quality ?? quality}`);
-            return remember(toPlaySource(chosen, query.vid, token, quality));
+            debug(`play:bridge-signed rid=${rid} vid=${vid} q=${chosen.quality ?? quality} ms=${Date.now() - signedStart}`);
+            return remember(toPlaySource(chosen, query.vid, token, quality), 'signed');
           } catch (error) {
-            // Never log URLs, tokens or device identity: they are secrets.
-            warn(`签名片源不可用: ${safeErrorCode(error)}`);
+            warn(`签名片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - signedStart}`);
           }
 
           // 3. Public web fallback (360p guest channel).
-          debug(`play:bridge-fallback ${query.vid} q=${quality}`);
-          return remember(await base.getPlaySource(query));
+          const fallbackStart = Date.now();
+          debug(`play:bridge-fallback rid=${rid} vid=${vid} q=${quality}`);
+          try {
+            const source = await base.getPlaySource(query);
+            return remember(source, 'public');
+          } catch (error) {
+            warn(`公开片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - fallbackStart}`);
+            throw error;
+          }
         },
       };
     },

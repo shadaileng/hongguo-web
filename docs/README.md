@@ -35,7 +35,8 @@ docs/
 │   └── 02-完整搭建实施指南.md
 ├── guides/                           # 指南类（持续维护）
 │   ├── 01-本地开发与运行.md
-│   └── 02-Docker部署与compose管理.md
+│   ├── 02-Docker部署与compose管理.md
+│   └── 03-SDK材料来源与预置.md
 └── references/                       # 参考类（持续维护）
     ├── 01-核心包API参考.md
     ├── 02-原项目移植进度跟踪.md
@@ -67,10 +68,11 @@ docs/
 | 播放页体验增强方案（预加载 / 音量 / 进度、网页全屏） | v1.2.0 | 方案 | [plans/18](./plans/18-播放页体验增强方案.md) | 下一集预加载、音量记忆、播放进度记住、网页全屏；性能优化（ETag / 代码分割 / 图片占位 / 防抖 / 虚拟化 / 平对象） | 🏁 已完成 |
 | 总体架构与模块划分 | v1.5.9 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`）、端口适配器与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.0.0 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建整个项目的分阶段步骤、配置原文、关键算法与验收清单 | 🚧 进行中 |
-| 本地开发与运行 | v1.4.38 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量与排障 | 🚧 进行中 |
-| Docker 部署与 Compose 管理 | v1.0.0 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、环境变量、`/data` 持久化与排障 | 🚧 进行中 |
+| 本地开发与运行 | v1.4.42 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量、播放链路日志、`check:chain` 诊断与 SDK 材料排障 | 🚧 进行中 |
+| Docker 部署与 Compose 管理 | v1.2.1 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、环境变量、`/data` 持久化、SDK 材料预置与排障 | 🚧 进行中 |
+| SDK 材料来源与预置 | v1.1.0 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验与部署预置 | 🚧 进行中 |
 | 核心包 API 参考 | v1.0.14 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`、BFF REST 与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.5.4 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制与待办 | 🚧 持续维护 |
+| 原项目移植进度跟踪 | v1.10.0 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、播放链路可追踪性与待办 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 
@@ -147,6 +149,12 @@ docs/
 | 0.12.0 | v1.44.0 | 播放页音量记忆（`settings.volume`）与播放进度记住（`playback-position` store 按 vid 记录，LRU 50 条）；Vite `manualChunks` 代码分割（首屏 229KB → 121KB）；预加载 LRU 上限 20 |
 | 0.13.0 | v1.45.0 | 性能优化：BFF ETag + Cache-Control（304 条件请求）、封面图 shimmer 占位、maybeReload 防抖、预加载 video 时长上限、历史页虚拟化、trackRequests 平对象化 |
 | 0.14.0 | v1.46.0 | 播放页「网页全屏」：沉浸式模式——Uni.tsoup store `immersive` 隐藏 header/footer，`main` 去 max-width 铺满视口，视频 72vh 限制释放，选集/倍速/连播信息卡仍可见可操作，非浏览器 Native Fullscreen |
+| 0.14.0 | v1.47.0 | 播放链路日志增强：请求级 `rid` 关联同次请求，各阶段输出 `vid`/`decode`/`ms`/`via`，失败日志补齐上下文；指南与移植跟踪文档同步 |
+| 0.14.0 | v1.48.0 | 修复 Linux/CloudStudio 上 Python decoder 的 `account-codec-integrity-failed`（hash 校验前归一化 CRLF/LF）；记录 SDK 材料下载地址 404 的排障方式 |
+| 0.14.0 | v1.49.0 | SDK 材料改为直接放入 `hongguo-data` 卷的 `/data/python-decoder/`，去掉宿主机 `sdk-assets/` 挂载与 entrypoint |
+| 0.14.0 | v1.50.0 | 新增指南：SDK 材料来源、原项目处理链路、hash 校验与部署预置步骤 |
+| 0.14.0 | v1.51.0 | 新增稳定在线下载：从官网 zlink 落地页动态解析 APK 地址，标准 zip 条目提取材料；实测 4.5s 自动下载、解码返回 5 档清晰度 |
+| 0.15.0 | v1.52.0 | 新增 `pnpm run check:chain` 分层链路诊断，逐层检查材料、HTTP、decoder、SDK 解码、签名路由与 BFF |
 
 
 ## 执行进度

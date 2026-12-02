@@ -5,10 +5,10 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.1.0 |
+> | 文档版本 | v1.2.1 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-02 |
-> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、运维与排障、国内软件源加速 |
+> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速 |
 >
 > **变更历史**
 >
@@ -16,6 +16,7 @@
 > |------|:----:|------|
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
 > | 2026-12-02 | v1.1.0 | 新增：构建时通过 `APT_MIRROR`（apt 源）和 `PIP_MIRROR`（pip 源）开关打开国内加速节点 |
+> | 2026-12-02 | v1.2.1 | SDK 材料改为直接放入 `hongguo-data` 卷的 `/data/python-decoder/`，去掉 `sdk-assets/` 宿主机挂载与 entrypoint |
 >
 > **关联文档**：[本地开发与运行](./01-本地开发与运行.md)、[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md)、[总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
 
@@ -140,6 +141,40 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `/data/python-decoder/device.json` | 匿名设备注册结果（Python sidecar 复用，避免每次重建都重新注册） |
 | `/data/python-decoder/` 其他文件 | 官方 SDK 材料缓存（`.so` / config，按 hash 校验） |
 
+### 5.1 预置 SDK 材料（推荐）
+
+官方 APK 下载地址（`phone_sdk_assets_v5.py` 中的 `APK` 常量）可能失效，导致新容器无法自动下载 `libmetasec_ml.so` 与 `sdk-app-config.encoded`。由于 `PYTHON_DECODER_CACHE_DIR=/data/python-decoder` 位于命名卷 `hongguo-data` 中，直接把两个材料放进卷即可，一次放置、容器重建不丢失。
+
+操作步骤：
+
+```bash
+# 1. 确保容器已运行（卷已创建）
+docker compose up -d
+
+# 2. 把两个文件复制进卷的缓存目录（从已有缓存/合法来源获取）
+docker cp libmetasec_ml.so       hongguo-web:/data/python-decoder/
+docker cp sdk-app-config.encoded hongguo-web:/data/python-decoder/
+
+# 3. 重启 BFF 让它重新初始化解码器
+docker compose restart
+```
+
+材料规格：
+
+| 文件 | 长度 | SHA256 |
+|------|-----:|--------|
+| `libmetasec_ml.so` | 4,501,136 | `c6831ab265a0cb76dacfa3b7041e9ea0f706490106a74e12f39058671cc14fe3` |
+| `sdk-app-config.encoded` | 304 | `584a01183f1e6783326bff49d4f1319f33fcce678afb93ca0dc8b60a56b65855` |
+
+`load_assets()` 发现缓存中两份文件长度与 hash 匹配后直接读取，不再访问失效的 APK 地址。若你想确认卷内文件：
+
+```bash
+docker exec hongguo-web ls -l /data/python-decoder/
+docker compose logs | grep -E 'play:resolved|python-decoder'
+```
+
+> 材料不入 Git、不进镜像，只存放在 Docker 管理的 `hongguo-data` 卷中；`docker compose down -v` 会删除卷，需重新放入。
+
 备份与迁移：
 
 ```bash
@@ -184,7 +219,8 @@ node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1
 | 页面能打开但接口 500 | 看日志里是否有 `EMPTY_RESPONSE` / `upstream` 错误码；上游不可用时属预期降级 |
 | 详情只有 5 集 | `/api/config` 的 `signedPlayback` 是否 `true`（`SIGNED_PLAYBACK_ENABLED` 被关掉了） |
 | 第 6 集起播不了 | `/api/config` 的 `pythonDecoder`；日志中的 `PYTHON_DECODER_*` |
-| 解码总是失败 | 容器需要**出网**（设备注册 + SDK 材料下载）；检查宿主机网络/代理；失败会降级为公开片源 |
+| 解码总是失败（`sdk-material-range-unavailable`） | 官方 APK 下载地址返回 404，容器无法自动下载 SDK 材料 | 用 `docker cp` 把 `libmetasec_ml.so` 与 `sdk-app-config.encoded` 放进 `hongguo-data` 卷的 `/data/python-decoder/`，再 `docker compose restart`，见 §5.1 |
+| 解码总是失败（其他 `PYTHON_DECODER_*`） | 容器需要**出网**（设备注册），或 hash 校验失败 | 检查宿主机网络/代理；Linux 下 `TTEncrypt.py` 换行符校验已归一化，若仍失败用 `pnpm run check:decoder` 核对；失败会降级为公开片源 |
 | 重建后设备信息与缓存丢失 | 是否用了 `docker compose down -v`，或没挂 `/data` |
 | 构建卡在 `pnpm install` | 构建阶段需要访问 npm registry；国内环境可配 `registry` 镜像后再构建 |
 | 构建时 apt-get 下载缓慢/超时 | 检查 `APT_MIRROR` 是否传了 `1`，以及宿主机网络/代理设置 |

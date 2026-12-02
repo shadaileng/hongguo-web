@@ -26,7 +26,19 @@ import requests
 
 VENDOR = Path(__file__).with_name("vendor")
 CODEC_SHA256 = "2ac65ca1384fa94cade7246deeb066378724b7b2bc26cb76d22bbad024180f5b"
-if hashlib.sha256((VENDOR / "TTEncrypt.py").read_bytes()).hexdigest() != CODEC_SHA256:
+
+
+def _codec_digest() -> str:
+    """Normalize newlines before hashing: git may check out this vendored file
+    as LF (POSIX) or CRLF (core.autocrlf on Windows). The pinned digest was
+    captured from a CRLF checkout, so compare a canonical CRLF form. Content
+    changes still fail the check."""
+    raw = (VENDOR / "TTEncrypt.py").read_bytes()
+    normalized = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return hashlib.sha256(normalized).hexdigest()
+
+
+if _codec_digest() != CODEC_SHA256:
     raise RuntimeError("account-codec-integrity-failed")
 sys.path.insert(0, str(VENDOR))
 from TTEncrypt import TT as VendorTT
@@ -56,7 +68,7 @@ class InitializationError(Exception):
 
 
 def verify_dependency() -> None:
-    if hashlib.sha256((VENDOR / "TTEncrypt.py").read_bytes()).hexdigest() != CODEC_SHA256:
+    if _codec_digest() != CODEC_SHA256:
         raise InitializationError("dependency-integrity-failed")
 
 

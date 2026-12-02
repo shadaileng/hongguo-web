@@ -1,6 +1,6 @@
 {
   "name": "hongguo-web",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
@@ -23,6 +23,7 @@
     "stop:dry": "node scripts/stop.mjs --dry-run",
     "setup:python": "node scripts/ensure-python-decoder.mjs",
     "check:decoder": "node scripts/launch.mjs check",
+    "check:chain": "node scripts/check-chain.mjs",
     "check:port": "node scripts/check-port-status.mjs",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up -d --build",
