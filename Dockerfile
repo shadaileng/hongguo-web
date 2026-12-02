@@ -52,11 +52,11 @@ ENV NODE_ENV=production \
 #   不传 APT_MIRROR 则保持官方源（保持默认不变）。
 ARG APT_MIRROR=
 RUN if [ -n "$APT_MIRROR" ]; then \
-      printf 'deb https://mirrors.aliyun.com/debian/ bookworm main contrib non-free non-free-firmware\
+      printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm main contrib non-free non-free-firmware\
 ' > /etc/apt/sources.list; \
-      printf 'deb https://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free non-free-firmware\
+      printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free non-free-firmware\
 ' >> /etc/apt/sources.list; \
-      printf 'deb https://mirrors.aliyun.com/debian/ bookworm-backports main contrib non-free non-free-firmware\
+      printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm-backports main contrib non-free non-free-firmware\
 ' >> /etc/apt/sources.list; \
     fi \
   && apt-get update \
@@ -76,7 +76,8 @@ RUN if [ -n "$PIP_MIRROR" ]; then \
   && python3 -m venv /opt/python-decoder \
   && /opt/python-decoder/bin/pip install --no-cache-dir --upgrade pip \
   && /opt/python-decoder/bin/pip install --no-cache-dir -r /tmp/python-requirements.txt \
-  && rm -f /tmp/python-requirements.txt
+  && rm -f /tmp/python-requirements.txt \
+  && rm -f /etc/pip.conf
 
 WORKDIR /app
 
