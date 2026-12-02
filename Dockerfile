@@ -52,11 +52,12 @@ ENV NODE_ENV=production \
 #   不传 APT_MIRROR 则保持官方源（保持默认不变）。
 ARG APT_MIRROR=
 RUN if [ -n "$APT_MIRROR" ]; then \
+      rm -f /etc/apt/sources.list.d/debian.sources; \
       printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm main contrib non-free non-free-firmware\
 ' > /etc/apt/sources.list; \
       printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free non-free-firmware\
 ' >> /etc/apt/sources.list; \
-      printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian/ bookworm-backports main contrib non-free non-free-firmware\
+      printf 'deb [trusted=yes] http://mirrors.aliyun.com/debian-security/ bookworm-security main contrib non-free non-free-firmware\
 ' >> /etc/apt/sources.list; \
     fi \
   && apt-get update \
