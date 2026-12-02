@@ -1,0 +1,182 @@
+# Docker 部署与 Compose 管理
+
+> **本页信息**
+>
+> | 项目 | 内容 |
+> |------|------|
+> | 文档编号 | 02 |
+> | 文档版本 | v1.0.0 |
+> | 文档状态 | 🚧 进行中 |
+> | 最后更新 | 2026-12-02 |
+> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、运维与排障 |
+>
+> **变更历史**
+>
+> | 日期 | 版本 | 说明 |
+> |------|:----:|------|
+> | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
+>
+> **关联文档**：[本地开发与运行](./01-本地开发与运行.md)、[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md)、[总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
+
+## 1. 部署形态
+
+镜像保持项目的**单进程模型**：
+
+```text
+┌────────────────────────── hongguo-web 容器 ──────────────────────────┐
+│  Node BFF (:8787)                                                    │
+│    ├── /api/*                Express 业务路由                         │
+│    ├── /*                    apps/web/dist 静态资源（Vue 3 构建产物）  │
+│    └── spawn stdio ──────►   python /opt/python-decoder/bin/python    │
+│                              services/python-decoder/decode_service.py│
+└──────────────────────────────────────────────────────────────────────┘
+              │                                   │
+       $HOST_PORT:8787                    /data（命名卷，可写）
+```
+
+- 只暴露 **8787** 一个端口；前端静态资源由 BFF 直接托管，不需要单独 Nginx。
+- Python 解码 sidecar 通过 **stdio** 与 BFF 通信，**不监听端口**，容器内也没有额外的网络服务。
+- 进程以非 root 运行，应用数据只写入 `/data` 卷。
+
+## 2. 镜像构建细节
+
+`Dockerfile` 分两个阶段：
+
+| 阶段 | 基础镜像 | 做的事 |
+|:-----|:---------|:-------|
+| `builder` | `node:24-bookworm-slim` | 安装 `pnpm@12.15.0`（对齐 `packageManager`）→ `pnpm install --frozen-lockfile` → `pnpm run build`（packages → server typecheck → web vite build） |
+| `runtime` | `node:24-bookworm-slim` | 安装 `python3`（bookworm 自带 3.11）、`python3-venv`，在 `/opt/python-decoder` 建 venv 装 `requirements.txt`，再复制构建产物 |
+
+关键点：
+
+- **为什么保留 dev 依赖**：BFF 用 `tsx` 直接跑 TypeScript（`apps/server/package.json` 的 `start` 脚本），`tsx` 属于 devDependencies，因此运行时不能 `pnpm prune --prod`。
+- **为什么用 Node 24**：`packages/core/src/node-cache.ts` 使用内置 `node:sqlite`，Node 22.13+/24 已不再需要 `--experimental-sqlite` 开关。
+- **为什么用 Python 3.11**：`services/python-decoder/README.md` 标注依赖在 3.11 实测通过；bookworm 的 `python3` 正好是 3.11。
+- **非 root**：容器内创建 `app`（uid/gid `10001`），只对 `/data` 授权，进程以 `USER app` 运行。
+- **构建上下文瘦身**：`.dockerignore` 排除 `node_modules`、`**/dist`、`**/.venv`、`__pycache__`、`docs`、测试与 `.env*`。
+
+## 3. 快速开始（docker compose）
+
+```bash
+# 1) 可选：准备插值变量（仓库本身不读 .env，只有 Compose 用它做 ${VAR:-默认值} 替换）
+cp .env.example .env
+
+# 2) 构建并后台启动
+docker compose up -d --build
+
+# 3) 看状态与日志
+docker compose ps
+docker compose logs -f --tail=100
+
+# 4) 打开 http://localhost:8787
+```
+
+停止与清理：
+
+```bash
+docker compose down              # 停止并删除容器/网络，保留数据卷
+docker compose down -v           # 连同 hongguo-data 数据卷一起删除（缓存与设备材料丢失）
+docker compose restart           # 重启，不重新构建
+docker compose build --no-cache  # 依赖或基础镜像变更后的干净重建
+```
+
+## 4. 环境变量
+
+Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-默认值}` 的插值结果。
+
+| 变量 | 默认值 | 说明 |
+|:-----|:-------|:-----|
+| `HOST_PORT` | `8787` | 宿主机端口，映射到容器内固定 8787 |
+| `IMAGE_TAG` | `latest` | `docker compose build` 产出的镜像标签 |
+| `TZ` | `Asia/Shanghai` | 容器时区 |
+| `ALLOWED_ORIGINS` | 空 | 允许跨域的来源，英文逗号分隔；留空表示只允许同源 |
+| `SIGNED_PLAYBACK_ENABLED` | `true` | V5 签名播放路由；`false`/`0` 关闭 |
+| `PYTHON_DECODER_ENABLED` | `true` | Python SDK 解码 sidecar；`false`/`0` 关闭后只走公开/V5 兜底 |
+
+容器内固定的变量（一般不需要改）：
+
+| 变量 | 值 |
+|:-----|:---|
+| `PORT` | `8787` |
+| `HOST` | `0.0.0.0` |
+| `CACHE_DB` | `/data/cache.sqlite` |
+| `PYTHON_DECODER_CACHE_DIR` | `/data/python-decoder` |
+| `PYTHON_BIN` | `/opt/python-decoder/bin/python` |
+| `PYTHONDONTWRITEBYTECODE` | `1` |
+
+> ⚠️ 关闭 Python 解码后，公开片源之外的集数会播放失败（自动降级为公开 fallback）。排障时先确认 `/api/config` 的 `pythonDecoder` 是否为 `true`。
+
+## 5. 数据持久化
+
+命名卷 `hongguo-data` 挂载到 `/data`，保存两类**不含密钥的**运行状态：
+
+| 路径 | 用途 |
+|:-----|:-----|
+| `/data/cache.sqlite` | BFF 的 `CACHE_DB`：目录/详情/播放结果的短 TTL 缓存 |
+| `/data/python-decoder/device.json` | 匿名设备注册结果（Python sidecar 复用，避免每次重建都重新注册） |
+| `/data/python-decoder/` 其他文件 | 官方 SDK 材料缓存（`.so` / config，按 hash 校验） |
+
+备份与迁移：
+
+```bash
+docker run --rm -v hongguo-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/hongguo-data.tgz -C /data .
+
+# 恢复
+docker run --rm -v hongguo-data:/data -v "$PWD":/backup alpine \
+  sh -c 'tar xzf /backup/hongguo-data.tgz -C /data'
+```
+
+## 6. 不用 Compose 时
+
+```bash
+docker build -t hongguo-web:latest .
+docker run -d --name hongguo-web --init \
+  -p 8787:8787 \
+  -v hongguo-data:/data \
+  --restart unless-stopped \
+  hongguo-web:latest
+```
+
+`--init` 等同于 Compose 的 `init: true`：由 tini 回收僵尸进程并转发信号，保证 `docker stop` 能触发 BFF 的优雅退出（同时停掉 Python sidecar）。
+
+## 7. 健康检查
+
+镜像内置 `HEALTHCHECK`，Compose 里也显式配置了一份：
+
+```bash
+node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1))"
+```
+
+- `interval: 30s`、`timeout: 5s`、`start_period: 20s`、`retries: 3`
+- `docker compose ps` 中 `STATUS` 出现 `(healthy)` 才算启动完成
+- 健康检查只验证 BFF 存活；Python sidecar 字段看 `/api/config` 的 `pythonDecoder`
+
+## 8. 排障
+
+| 现象 | 排查方向 |
+|:-----|:---------|
+| `STATUS` 一直是 `(health: starting)` | `docker compose logs --tail=200`；确认 `ALLOWED_ORIGINS`/端口没有被别的进程占用 |
+| 页面能打开但接口 500 | 看日志里是否有 `EMPTY_RESPONSE` / `upstream` 错误码；上游不可用时属预期降级 |
+| 详情只有 5 集 | `/api/config` 的 `signedPlayback` 是否 `true`（`SIGNED_PLAYBACK_ENABLED` 被关掉了） |
+| 第 6 集起播不了 | `/api/config` 的 `pythonDecoder`；日志中的 `PYTHON_DECODER_*` |
+| 解码总是失败 | 容器需要**出网**（设备注册 + SDK 材料下载）；检查宿主机网络/代理；失败会降级为公开片源 |
+| 重建后设备信息与缓存丢失 | 是否用了 `docker compose down -v`，或没挂 `/data` |
+| 构建卡在 `pnpm install` | 构建阶段需要访问 npm registry；国内环境可配 `registry` 镜像后再构建 |
+| 宿主机 8787 被占用 | 改 `.env` 的 `HOST_PORT=18787`，不要改容器内端口 |
+
+## 9. 安全边界
+
+- 镜像内**不写入**任何设备身份、签名头、Cookie 或完整媒体 URL 到日志；日志只记录错误码与阶段。
+- 前端拿到的仍然是 `/api/media/:token` 这类不透明代理地址。
+- 不包含登录、付费绕过或 DRM 绕过能力；只使用官方公开接口与匿名设备身份。
+- `.dockerignore` 排除 `.env*`，避免本地密钥进入构建上下文与镜像层。
+- 容器以非 root 运行，应用数据只写 `/data` 卷。
+
+## 10. 验证记录
+
+| 项目 | 结果 |
+|:-----|:-----|
+| `pnpm run build`（宿主机） | ✅ 通过（packages + server typecheck + web build） |
+| Dockerfile / compose 语法自检 | ✅ 人工复核（多阶段、非 root、健康检查、卷与日志轮转） |
+| `docker compose config` / 实际构建运行 | ⚠️ 当前开发环境未安装 Docker，未在本地实跑；首次部署时请执行 `docker compose up -d --build` 并用 `docker compose ps` 确认 `(healthy)` |

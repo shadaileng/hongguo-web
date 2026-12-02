@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0] - 2026-12-02
+
+### Added
+
+- Docker 单镜像部署：多阶段 `Dockerfile`（`node:24` 构建 + Node 24/Python 3.11 运行时），BFF 同时托管前端静态资源与 `/api/*`，Python 解码 sidecar 仍走 stdio 不监听端口。
+- `docker-compose.yml`：`init: true`、`restart: unless-stopped`、`/api/health` 健康检查、日志轮转与 `hongguo-data` 命名卷（`CACHE_DB` + Python 设备材料）。
+- `.dockerignore` 与 `.env.example`，并新增 `docker:build` / `docker:up` / `docker:down` / `docker:logs` 脚本。
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

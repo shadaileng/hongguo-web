@@ -21,6 +21,7 @@ apps/web            @hongguo/web          Vue 3 + Vite 前端
 services/python-decoder                  Python SDK 解码 sidecar（stdio JSON 行，不监听端口）
 scripts                                  启动/停止/检查脚本
 docs                                      VitePress 文档（docs-manage 规范管理）
+Dockerfile / docker-compose.yml          单镜像部署与 compose 编排（见 docs/guides/02）
 ```
 
 Node ≥ 22.5，pnpm ≥ 11，TypeScript strict + ESM + NodeNext，测试用 `node:test` + `tsx`。
@@ -39,6 +40,9 @@ pnpm test             # 全部单测
 pnpm run typecheck    # 类型检查
 pnpm run build        # 包 + server + web 构建
 pnpm run docs:build   # VitePress 文档构建
+
+pnpm run docker:up    # docker compose up -d --build（宿主机需装 Docker）
+pnpm run docker:down  # 停止并删除容器，保留 hongguo-data 卷
 ```
 
 端口：BFF `8787`，Web `5173`。Python sidecar 不监听端口。
@@ -97,6 +101,7 @@ pnpm run docs:build   # VitePress 文档构建
 | 第 6 集起播不了 | `/api/config` 的 `pythonDecoder`；日志中的 `PYTHON_DECODER_*` / `EMPTY_RESPONSE` |
 | Python 环境异常 | `pnpm run check:decoder`；`services/python-decoder/.venv` |
 | 服务残留 | `pnpm run stop:dry` → `pnpm stop` |
+| Docker 部署异常 | `docker compose logs -f`；`docs/guides/02-Docker部署与compose管理.md` |
 | 文档构建失败 | `docs/.vitepress/config.mts` 链接与文件是否一致 |
 | 移植进度问题 | `pnpm run check:port` + 长期跟踪文档 |
 
@@ -105,7 +110,7 @@ pnpm run docs:build   # VitePress 文档构建
 ## 8. 当前状态快照（2026-12-02）
 
 - 测试：**105/105**（core 43 + schema 8 + signing 54）
-- 文档版本关联：v1.39.0（全局加载指示 + KeepAlive 路由缓存；播放页自动连播开关与信息卡布局）
+- 文档版本关联：v1.40.0（Docker 单镜像部署 + docker-compose 编排；guides/02）
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%
 - 真实剧集 `7711182077240036377` 第 1/6/100/311 集均可解析 1080p HEVC 并经媒体代理解密播放
 - 播放页完整 UI 交互：选集折叠（详情页）/30 集区间分页（播放页）、自动连播、播放器放大、历史页时间轴、首页 5 tab 分类（近期上新默认）+ 每分类「更多」跳 /catalog 列表页

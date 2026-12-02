@@ -37,6 +37,16 @@ pnpm run start
 
 打开 <http://localhost:8787/>。BFF 会直接托管 `apps/web/dist`，同源无 CORS。
 
+### Docker 部署
+
+要求 Docker + Docker Compose v2：
+
+```bash
+docker compose up -d --build
+```
+
+打开 <http://localhost:8787/>。单镜像内 BFF 托管前端静态资源，并以 stdio 拉起 Python 解码 sidecar（不监听端口），只暴露 `8787`；SQLite 缓存与设备材料持久化在 `hongguo-data` 卷。端口、镜像标签与解码开关见 `.env.example`，完整说明见 [Docker 部署与 Compose 管理](./docs/guides/02-Docker部署与compose管理.md)。
+
 ### 其他脚本
 
 | 命令 | 说明 |
@@ -46,6 +56,8 @@ pnpm run start
 | `pnpm run typecheck` | 全仓类型检查 |
 | `pnpm run docs:dev` | 本地预览文档站 |
 | `pnpm run docs:build` | 构建文档站 |
+| `pnpm run docker:up` | Docker Compose 构建并后台启动 |
+| `pnpm run docker:down` | 停止并删除容器（保留数据卷） |
 | `pnpm check:signed` | 逐路由诊断签名链路（不打印 URL/身份/密钥） |
 | `pnpm check:signed:curl` | 用 curl 重放签名请求做 HTTP 栈对照 |
 
