@@ -1,0 +1,8 @@
+# Windows 检出时 core.autocrlf=true 会把文本转成 CRLF；
+# 以下文件按 POSIX 语义被解析，必须固定 LF，否则 Dockerfile 续行、
+# compose 与 shell 脚本都可能出问题。
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf
+.dockerignore text eol=lf
+.env.example text eol=lf
+*.sh text eol=lf

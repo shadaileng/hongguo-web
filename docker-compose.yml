@@ -1,0 +1,58 @@
+# docker-compose 管理入口（Compose v2：不需要 version 字段）
+#
+#   cp .env.example .env   # 可选，仅用于下面 ${VAR:-默认值} 的插值
+#   docker compose up -d --build
+#   docker compose logs -f
+#   docker compose down
+#
+# 注意：仓库不读取 .env 文件，Compose 只用它做变量插值；
+# 容器内的环境变量以下面的 environment 为准。
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    image: hongguo-web:${IMAGE_TAG:-latest}
+    container_name: hongguo-web
+    init: true
+    restart: unless-stopped
+    # BFF 同时提供 /api/* 与打包后的前端静态资源，所以只暴露一个端口。
+    ports:
+      - "${HOST_PORT:-8787}:8787"
+    environment:
+      PORT: "8787"
+      HOST: 0.0.0.0
+      TZ: ${TZ:-Asia/Shanghai}
+      # 留空表示只允许同源访问；多个来源用英文逗号分隔。
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      SIGNED_PLAYBACK_ENABLED: ${SIGNED_PLAYBACK_ENABLED:-true}
+      PYTHON_DECODER_ENABLED: ${PYTHON_DECODER_ENABLED:-true}
+      CACHE_DB: /data/cache.sqlite
+      PYTHON_DECODER_CACHE_DIR: /data/python-decoder
+    volumes:
+      # 持久化 SQLite 缓存与 Python SDK 设备材料，重建容器不丢失。
+      - hongguo-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # 给 BFF 关闭 Python sidecar 的时间。
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hongguo-data:
+    name: hongguo-data

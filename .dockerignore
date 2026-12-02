@@ -1,0 +1,41 @@
+# Dependencies and build output are recreated inside the image.
+node_modules
+**/node_modules
+**/dist
+**/dist-ssr
+**/.vite
+**/coverage
+docs/.vitepress/cache
+docs/.vitepress/dist
+docs/reference
+
+# Python environments and bytecode are rebuilt in the runtime stage.
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.pyo
+
+# Local secrets, logs and runtime state must never enter the build context.
+.env
+.env.*
+!.env.example
+*.log
+.dev-pids.json
+.pnpm-store
+
+# Version control / editor / OS noise.
+.git
+.gitattributes
+.github
+.idea
+.vscode
+.opencode
+.DS_Store
+Thumbs.db
+
+# Tests and docs are not needed to build or run the image.
+**/test
+**/tests
+**/*.test.ts
+docs
+CHANGELOG.md
