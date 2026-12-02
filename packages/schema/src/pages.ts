@@ -643,34 +643,64 @@ export const playPage: PageSchema = {
             },
           },
           {
-            type: 'heading',
-            props: { text: '$data.detail.title', level: 2 },
-            class: 'text-center',
-          },
-          {
-            type: 'row',
-            props: { gap: 'sm', align: 'center', justify: 'center', wrap: true },
-            children: [
-              { type: 'badge', props: { text: '第 {$data.episode.index} 集', tone: 'neutral' } },
-              {
-                type: 'badge',
-                props: { text: '{$data.play.quality} · {$data.play.source}', tone: 'accent' },
-              },
-            ],
-          },
-          {
-            type: 'row',
-            props: { gap: 'sm', justify: 'center', wrap: true },
+            type: 'stack',
+            props: { gap: 'sm' },
+            class: 'rounded-2xl border border-line bg-surface p-4 sm:p-5',
             children: [
               {
-                type: 'button',
-                props: { label: '返回详情', variant: 'ghost' },
-                on: { click: { type: 'navigate', to: '/detail/{$route.params.id}' } },
+                type: 'row',
+                props: { gap: 'sm', align: 'center', justify: 'between', wrap: true },
+                children: [
+                  {
+                    type: 'heading',
+                    props: { text: '$data.detail.title', level: 2 },
+                    class: 'min-w-0',
+                  },
+                  {
+                    type: 'row',
+                    props: { gap: 'sm', align: 'center', wrap: true },
+                    children: [
+                      { type: 'badge', props: { text: '第 {$data.episode.index} 集', tone: 'neutral' } },
+                      {
+                        type: 'badge',
+                        props: { text: '{$data.play.quality} · {$data.play.source}', tone: 'accent' },
+                      },
+                    ],
+                  },
+                ],
               },
               {
-                type: 'button',
-                props: { label: '刷新片源', variant: 'secondary' },
-                on: { click: { type: 'refresh' } },
+                type: 'row',
+                props: { gap: 'sm', align: 'center', justify: 'between', wrap: true },
+                class: 'border-t border-line pt-3',
+                children: [
+                  {
+                    type: 'row',
+                    props: { gap: 'sm', align: 'center', wrap: true },
+                    children: [
+                      {
+                        type: 'button',
+                        props: { label: '返回详情', variant: 'ghost' },
+                        on: { click: { type: 'navigate', to: '/detail/{$route.params.id}' } },
+                      },
+                      {
+                        type: 'button',
+                        props: { label: '刷新片源', variant: 'secondary' },
+                        on: { click: { type: 'refresh' } },
+                      },
+                    ],
+                  },
+                  {
+                    type: 'toggle',
+                    props: {
+                      label: '自动连播',
+                      value: '$settings.autoplayNext',
+                      hint: '当前集播完后自动进入下一集',
+                      variant: 'inline',
+                    },
+                    on: { change: { type: 'set', key: 'autoplayNext', value: '{$event.value}' } },
+                  },
+                ],
               },
             ],
           },
@@ -763,11 +793,6 @@ export const settingsPage: PageSchema = {
             type: 'toggle',
             props: { label: '进入播放页后自动播放', value: '$settings.autoplay' },
             on: { change: { type: 'set', key: 'autoplay', value: '{$event.value}' } },
-          },
-          {
-            type: 'toggle',
-            props: { label: '播完一集后自动播放下一集', value: '$settings.autoplayNext' },
-            on: { change: { type: 'set', key: 'autoplayNext', value: '{$event.value}' } },
           },
           {
             type: 'select',
