@@ -65,6 +65,69 @@ test('parses signed video models and rejects private or non-whitelisted media ho
   assert.equal(parseSignedPlayResponse({ data: { [VID]: { video_model: model('https://example.test/a.mp4') } } }, VID).length, 0);
 });
 
+test('parses the preload route shape: video_model JSON string with an array video_list', () => {
+  const row = (definition: string, vheight: number, vwidth: number) => ({
+    main_url: `https://v95-sz-reading-video.qznovelvod.com/${definition}.mp4?token=${definition}`,
+    backup_url: `https://v95-se-zjwztc-reading-video.qznovelvod.com/${definition}.mp4?token=${definition}`,
+    video_meta: {
+      definition,
+      vwidth,
+      vheight,
+      codec_type: 'h264',
+      vtype: 'mp4',
+      bitrate: 1000,
+      fps: 30,
+    },
+    encrypt_info: {
+      encrypt: 0,
+      kid: `kid-${definition}`,
+      spade_a: `spade-${definition}`,
+      encryption_method: 0,
+    },
+    check_info: { check_info: `check-${definition}` },
+    volume: {},
+    quality_type: 0,
+    pallas_fid_labels: '',
+    feature_id: `feature-${definition}`,
+    gear_des_key: '',
+  });
+  const arrayModel = {
+    status: 10,
+    version: 3,
+    video_id: VID,
+    video_duration: 66.247,
+    video_list: [
+      row('360p', 360, 640),
+      row('480p', 480, 854),
+      row('540p', 540, 960),
+      row('720p', 720, 1280),
+      row('1080p', 1080, 1920),
+    ],
+  };
+  const payload = {
+    data: {
+      [VID]: {
+        disable_vsr: false,
+        expire_time: 0,
+        video_height: 1080,
+        video_model: JSON.stringify(arrayModel),
+        video_width: 1920,
+      },
+    },
+  };
+  const options = parseSignedPlayResponse(payload, VID);
+  // Each row contributes main + backup URLs; dedupe keeps both hosts per quality.
+  assert.equal(options.length, 10);
+  const qualities = options.map((option) => option.quality).sort();
+  assert.deepEqual(qualities, ['1080p', '1080p', '360p', '360p', '480p', '480p', '540p', '540p', '720p', '720p']);
+  const top = options.find((option) => option.quality === '1080p')!;
+  assert.equal(top.width, 1920);
+  assert.equal(top.height, 1080);
+  assert.equal(top.spadeA, 'spade-1080p');
+  assert.ok(top.url.includes('v95-sz-reading-video.qznovelvod.com'));
+  assert.ok(isPublicMediaUrl(top.url));
+});
+
 test('signed client tries preload first and falls back to the player route', async () => {
   const calls: Array<{ url: string; init: SignedHttpInit }> = [];
   const client = createSignedPlaybackClient({

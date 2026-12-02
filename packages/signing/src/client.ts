@@ -415,8 +415,7 @@ function collectModels(payload: unknown, vid: string): Record<string, unknown>[]
   return models;
 }
 
-function toOption(item: Record<string, unknown>, url: string, vid: string): SignedPlayOption {
-  const meta = asRecord(item.video_meta) ?? {};
+function toOption(item: Record<string, unknown>, url: string, vid: string): SignedPlayOption {  const meta = asRecord(item.video_meta) ?? {};
   const number = (value: unknown): number | null => {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -444,8 +443,14 @@ export function parseSignedPlayResponse(payload: unknown, vid: string): SignedPl
   const options: SignedPlayOption[] = [];
   const seen = new Set<string>();
   for (const model of collectModels(payload, vid)) {
-    const list = asRecord(model.video_list) ?? {};
-    for (const item of Object.values(list)) {
+    // Upstream shapes differ by route: legacy `video_model` nests `video_list`
+    // as an object, the `preload` route returns it as a JSON string whose
+    // `video_list` is an array. Accept both.
+    const rawList = model.video_list;
+    const items: unknown[] = Array.isArray(rawList)
+      ? rawList
+      : Object.values(asRecord(rawList) ?? {});
+    for (const item of items) {
       const row = asRecord(item);
       if (!row) continue;
       const candidates: unknown[] = [
