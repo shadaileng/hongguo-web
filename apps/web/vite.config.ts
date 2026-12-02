@@ -22,5 +22,15 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // Split vendor + shared chunks so the initial page load only pays for
+        // the routes the user actually visits. Vue / Pinia are hoisted into a
+        // single shared chunk that all route chunks reference.
+        manualChunks: {
+          'vue-vendor': ['vue', 'vue-router', 'pinia'],
+        },
+      },
+    },
   },
 });

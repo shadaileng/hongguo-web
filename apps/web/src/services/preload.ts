@@ -15,15 +15,19 @@
  * The preload is gated by `settings.autoplayNext` and kicks off as soon as the
  * current episode's metadata is available (not only on `ended`).
  *
- * The hidden element is reused across episodes: when the preload target
- * changes, the old element is released and a fresh one is created.
+ * Memory safety: only one hidden <video> is kept alive at a time. The `seen`
+ * Set records which vids have been preloaded so we don't re-download; it is
+ * capped so long sessions don't leak.
  */
 import { getApi } from '../services/client';
 import { pinia } from '../stores/pinia';
 import { usePlayStore } from '../stores/play';
 import { useSettingsStore } from '../stores/settings';
 
-const preloaded = new Set<string>();
+/** LRU cap for the `seen` Set — evict oldest once exceeded. */
+const SEEN_CAP = 20;
+const seen: string[] = [];
+
 let activeElement: HTMLVideoElement | null = null;
 
 export interface PreloadNextInput {
@@ -40,16 +44,27 @@ function releaseActive(): void {
   activeElement = null;
 }
 
+function rememberSeen(vid: string): void {
+  const idx = seen.indexOf(vid);
+  if (idx !== -1) seen.splice(idx, 1);
+  seen.push(vid);
+  if (seen.length > SEEN_CAP) seen.shift();
+}
+
+function hasSeen(vid: string): boolean {
+  return seen.includes(vid);
+}
+
 /**
  * Preload the next episode. Safe to call multiple times; each `nextVid` is
- * preloaded at most once per page lifetime.
+ * preloaded at most once per `SEEN_CAP`-window.
  */
 export async function preloadNextEpisode(input: PreloadNextInput): Promise<void> {
   const settings = useSettingsStore(pinia);
   if (!settings.autoplayNext) return;
 
   const nextVid = String(input.nextVid ?? '').trim();
-  if (!nextVid || preloaded.has(nextVid)) return;
+  if (!nextVid || hasSeen(nextVid)) return;
 
   try {
     const source = await getApi().getPlaySource({
@@ -62,7 +77,7 @@ export async function preloadNextEpisode(input: PreloadNextInput): Promise<void>
     void usePlayStore(pinia);
 
     if (typeof document === 'undefined' || !source.url) return;
-    preloaded.add(nextVid);
+    rememberSeen(nextVid);
 
     // Release any previous preload so only one hidden video exists.
     releaseActive();
@@ -86,10 +101,10 @@ export async function preloadNextEpisode(input: PreloadNextInput): Promise<void>
 }
 
 /**
- * Clear the preload cache (e.g. when the user navigates away or the quality
- * setting changes). Releases the active hidden video element.
+ * Clear the preload state. Releases the active hidden video element and
+ * resets the `seen` window so the next call can preload again.
  */
 export function clearPreloaded(): void {
-  preloaded.clear();
+  seen.length = 0;
   releaseActive();
 }
