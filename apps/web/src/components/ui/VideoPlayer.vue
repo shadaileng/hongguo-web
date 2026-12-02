@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onDeactivated, ref } from 'vue';
+import { onDeactivated, ref, watch } from 'vue';
 import type { ActionMap } from './types';
 
 const props = withDefaults(
@@ -7,12 +7,24 @@ const props = withDefaults(
     src?: string;
     poster?: string;
     autoplay?: boolean;
+    /** Playback rate applied to the element (1 = normal speed). */
+    rate?: number;
     actions?: ActionMap;
   }>(),
-  { src: '', poster: '', autoplay: false },
+  { src: '', poster: '', autoplay: false, rate: 1 },
 );
 
 const video = ref<HTMLVideoElement | null>(null);
+
+/** New elements (per `:key="src"`) start at 1x, so re-apply after metadata loads. */
+function applyRate(): void {
+  const element = video.value;
+  if (!element) return;
+  const rate = Number.isFinite(props.rate) && props.rate > 0 ? props.rate : 1;
+  if (element.playbackRate !== rate) element.playbackRate = rate;
+}
+
+watch(() => props.rate, applyRate);
 
 /** KeepAlive 缓存播放页时暂停，避免离开后后台继续播放/出声。 */
 onDeactivated(() => {
@@ -41,6 +53,7 @@ function ended(event?: Event): void {
       playsinline
       :autoplay="autoplay"
       preload="metadata"
+      @loadedmetadata="applyRate"
       @ended="ended"
     />
     <div v-else class="grid aspect-video w-full place-items-center text-sm text-slate-400">

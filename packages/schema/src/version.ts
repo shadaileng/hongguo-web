@@ -1,7 +1,7 @@
 import type { PageSchema, SchemaNode } from './types.js';
 
 /** Schema document format version used for versioned overrides/remote delivery. */
-export const SCHEMA_VERSION = '1.2.0';
+export const SCHEMA_VERSION = '1.3.0';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

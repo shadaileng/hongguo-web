@@ -637,6 +637,7 @@ export const playPage: PageSchema = {
               src: '$data.play.url',
               poster: '$data.detail.cover',
               autoplay: '$settings.autoplay',
+              rate: '$settings.playbackRate',
             },
             on: {
               ended: { type: 'play-next' },
@@ -691,14 +692,35 @@ export const playPage: PageSchema = {
                     ],
                   },
                   {
-                    type: 'toggle',
-                    props: {
-                      label: '自动连播',
-                      value: '$settings.autoplayNext',
-                      hint: '当前集播完后自动进入下一集',
-                      variant: 'inline',
-                    },
-                    on: { change: { type: 'set', key: 'autoplayNext', value: '{$event.value}' } },
+                    type: 'row',
+                    props: { gap: 'md', align: 'center', wrap: true },
+                    children: [
+                      {
+                        type: 'segmented',
+                        props: {
+                          label: '倍速',
+                          value: '$settings.playbackRate',
+                          options: [
+                            { value: '0.75', label: '0.75×' },
+                            { value: '1', label: '1×' },
+                            { value: '1.25', label: '1.25×' },
+                            { value: '1.5', label: '1.5×' },
+                            { value: '2', label: '2×' },
+                          ],
+                        },
+                        on: { change: { type: 'set', key: 'playbackRate', value: '{$event.value}' } },
+                      },
+                      {
+                        type: 'toggle',
+                        props: {
+                          label: '自动连播',
+                          value: '$settings.autoplayNext',
+                          hint: '当前集播完后自动进入下一集',
+                          variant: 'inline',
+                        },
+                        on: { change: { type: 'set', key: 'autoplayNext', value: '{$event.value}' } },
+                      },
+                    ],
                   },
                 ],
               },

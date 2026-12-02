@@ -16,6 +16,7 @@ import ParagraphText from '../components/ui/ParagraphText.vue';
 import RowBlock from '../components/ui/RowBlock.vue';
 import SearchBox from '../components/ui/SearchBox.vue';
 import SectionBlock from '../components/ui/SectionBlock.vue';
+import SegmentedControl from '../components/ui/SegmentedControl.vue';
 import SelectField from '../components/ui/SelectField.vue';
 import StackBlock from '../components/ui/StackBlock.vue';
 import TabBar from '../components/ui/TabBar.vue';
@@ -49,6 +50,7 @@ export const componentRegistry: Record<string, Component> = {
   'search-box': SearchBox,
   button: ActionButton,
   select: SelectField,
+  segmented: SegmentedControl,
   'text-field': TextField,
   toggle: ToggleField,
   unknown: UnknownBlock,

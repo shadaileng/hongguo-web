@@ -49,6 +49,30 @@ test('play page plays the next episode when the player fires ended', () => {
   assert.deepEqual(videoPlayer.on?.ended, { type: 'play-next' });
 });
 
+test('play page exposes a playback rate picker bound to settings', () => {
+  const play = pageSchemas.find((page) => page.id === 'play');
+  assert.ok(play, 'play page exists');
+
+  const videoPlayer = findNode(play.layout.children as SchemaNode[], 'video-player');
+  assert.ok(videoPlayer, 'video-player node exists');
+  assert.equal(videoPlayer.props?.rate, '$settings.playbackRate');
+
+  const picker = findNode(play.layout.children as SchemaNode[], 'segmented');
+  assert.ok(picker, 'segmented node exists');
+  assert.equal(picker.props?.value, '$settings.playbackRate');
+  assert.deepEqual(picker.on?.change, {
+    type: 'set',
+    key: 'playbackRate',
+    value: '{$event.value}',
+  });
+
+  const options = picker.props?.options as Array<{ value: string; label: string }>;
+  assert.deepEqual(
+    options.map((option) => option.value),
+    ['0.75', '1', '1.25', '1.5', '2'],
+  );
+});
+
 test('home page switches category via ?tab= query and gates each section', () => {
   const home = pageSchemas.find((page) => page.id === 'home');
   assert.ok(home, 'home page exists');
