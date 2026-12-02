@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onDeactivated, ref, watch } from 'vue';
 import type { ActionMap } from './types';
+import { preloadNextEpisode, clearPreloaded } from '../../services/preload';
 
 const props = withDefaults(
   defineProps<{
@@ -10,8 +11,22 @@ const props = withDefaults(
     /** Playback rate applied to the element (1 = normal speed). */
     rate?: number;
     actions?: ActionMap;
+    /** Series ID for preload (next episode). */
+    preloadSeriesId?: string;
+    /** Current episode vid (used to compute the next). */
+    preloadCurrentVid?: string;
+    /** Next episode vid to preload. */
+    preloadNextVid?: string;
   }>(),
-  { src: '', poster: '', autoplay: false, rate: 1 },
+  {
+    src: '',
+    poster: '',
+    autoplay: false,
+    rate: 1,
+    preloadSeriesId: '',
+    preloadCurrentVid: '',
+    preloadNextVid: '',
+  },
 );
 
 const video = ref<HTMLVideoElement | null>(null);
@@ -25,6 +40,31 @@ function applyRate(): void {
 }
 
 watch(() => props.rate, applyRate);
+
+/**
+ * Once the current episode's metadata is loaded, preload the next episode's
+ * media into the browser cache. This runs early (not only on `ended`) so the
+ * auto-continue transition is seamless.
+ */
+function onLoadedMetadata(): void {
+  applyRate();
+  if (props.preloadNextVid && props.preloadSeriesId) {
+    void preloadNextEpisode({
+      seriesId: props.preloadSeriesId,
+      currentVid: props.preloadCurrentVid,
+      nextVid: props.preloadNextVid,
+    });
+  }
+}
+
+/** Clear preload state when the player unmounts or src changes. */
+watch(
+  () => props.preloadNextVid,
+  () => {
+    // If the next-vid changes (e.g. user navigates), release any stale preload.
+    clearPreloaded();
+  },
+);
 
 /** KeepAlive 缓存播放页时暂停，避免离开后后台继续播放/出声。 */
 onDeactivated(() => {
@@ -53,7 +93,7 @@ function ended(event?: Event): void {
       playsinline
       :autoplay="autoplay"
       preload="metadata"
-      @loadedmetadata="applyRate"
+      @loadedmetadata="onLoadedMetadata"
       @ended="ended"
     />
     <div v-else class="grid aspect-video w-full place-items-center text-sm text-slate-400">

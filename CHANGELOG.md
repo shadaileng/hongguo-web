@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.11.0] - 2026-12-02
+
+### Added
+
+- 播放页下一集预加载：`VideoPlayer` 在当前集 `loadedmetadata` 后自动请求下一集 PlaySource，创建隐藏 `<video>` 拉取首段字节进浏览器 HTTP 缓存；以 `settings.autoplayNext` 为门控，每个 `nextVid` 只预加载一次。BFF 媒体代理支持 Range 请求，自动连播切换基本无感。
+- 新增 `detail.nextEpisode` 数据源（按 `episodes` 顺序计算下一集 vid）。
+- `playPage` schema 注册 `next` 数据源，`video-player` 节点把 `$data.next.vid` 作为 `preloadNextVid` 传入。
+
 ## [0.10.3] - 2026-12-02
 
 ### Fixed

@@ -60,6 +60,19 @@ export const dataSources: DataSourceRegistry = {
     };
   },
 
+  /**
+   * Compute the next episode's vid for the preload feature. Returns `null`
+   * when there is no next episode (last one in the series).
+   */
+  'detail.nextEpisode': async (params) => {
+    const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
+    const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
+    const vid = text(params.vid);
+    const index = detail.episodes.findIndex((item) => item.vid === vid);
+    const next = index >= 0 ? detail.episodes[index + 1] : undefined;
+    return next ? { vid: next.vid, index: next.index } : null;
+  },
+
   'catalog.newReleases': async () => {
     const api = getApi();
     const items = api.listNewReleases ? await api.listNewReleases() : [];

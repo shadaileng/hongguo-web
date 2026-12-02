@@ -611,6 +611,11 @@ export const playPage: PageSchema = {
       params: { seriesId: '{$route.params.id}', vid: '{$route.params.vid}', source: '$settings.source' },
     },
     {
+      id: 'next',
+      source: 'detail.nextEpisode',
+      params: { seriesId: '{$route.params.id}', vid: '{$route.params.vid}', source: '$settings.source' },
+    },
+    {
       id: 'play',
       source: 'play.source',
       params: {
@@ -638,6 +643,9 @@ export const playPage: PageSchema = {
               poster: '$data.detail.cover',
               autoplay: '$settings.autoplay',
               rate: '$settings.playbackRate',
+              preloadSeriesId: '$route.params.id',
+              preloadCurrentVid: '$route.params.vid',
+              preloadNextVid: '$data.next.vid',
             },
             on: {
               ended: { type: 'play-next' },
