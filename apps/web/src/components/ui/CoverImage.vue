@@ -13,10 +13,12 @@ const props = withDefaults(
 );
 
 const failed = ref(false);
+const loaded = ref(false);
 watch(
   () => props.src,
   () => {
     failed.value = false;
+    loaded.value = false;
   },
 );
 
@@ -34,18 +36,41 @@ const ratioClass = computed(() => (props.ratio === 'wide' ? 'aspect-video' : 'as
       v-if="src && !failed"
       :src="src"
       :alt="alt"
-      :class="['h-full w-full object-cover', ratioClass]"
+      :class="[
+        'h-full w-full object-cover transition-opacity duration-200',
+        loaded ? 'opacity-100' : 'opacity-0',
+        ratioClass,
+      ]"
       loading="lazy"
+      decoding="async"
+      @load="loaded = true"
       @error="failed = true"
     />
+    <!-- Loading shimmer: shown until the image loads (or fails). The gradient
+         plus a moving sheen gives a perceptible placeholder so first paint is
+         not a hard "flash" from empty to full. -->
     <div
-      v-else
+      v-if="(src && !loaded && !failed) || (failed || !src)"
       :class="[
-        'grid place-items-center bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-3xl font-semibold text-slate-500',
+        'relative grid place-items-center overflow-hidden bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-3xl font-semibold text-slate-500',
         ratioClass,
       ]"
     >
-      {{ (alt || '剧').slice(0, 1) }}
+      <span aria-hidden="true" class="select-none">{{ (alt || '剧').slice(0, 1) }}</span>
+      <span
+        v-if="src && !loaded && !failed"
+        class="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/5 to-transparent animate-[shimmer_1.2s_ease-in-out_infinite]"
+        aria-hidden="true"
+      />
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Shimmer keyframes. Scoped so they don't collide with global utilities. */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+</style>
