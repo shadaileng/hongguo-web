@@ -110,6 +110,30 @@ const groups = computed<BucketGroup[]>(() => {
 
 const empty = computed(() => groups.value.length === 0);
 
+/**
+ * Virtualization for large "earlier" buckets. When a group has more than
+ * `EARLY_CAP` items, only the first `EARLY_CAP` are rendered in the DOM;
+ * a "show more" button loads the next batch on demand. This keeps the DOM
+ * bounded (≤ `EARLY_CAP` cards per group) even for heavy users with 100+
+ * history entries, avoiding layout thrash and memory pressure.
+ */
+const EARLY_CAP = 30;
+const visibleCounts = ref<Record<string, number>>({});
+function visibleItems(group: BucketGroup): TimelineItem[] {
+  const cap = group.key === 'earlier' ? (visibleCounts.value[group.key] ?? EARLY_CAP) : EARLY_CAP;
+  return group.items.slice(0, cap);
+}
+function showMore(group: BucketGroup): void {
+  const current = visibleCounts.value[group.key] ?? EARLY_CAP;
+  visibleCounts.value[group.key] = current + EARLY_CAP;
+}
+watch(
+  () => props.items,
+  () => {
+    visibleCounts.value = {};
+  },
+);
+
 /** Per-card cover load failure, keyed by seriesId. */
 const failedCovers = ref<Record<string, boolean>>({});
 watch(
@@ -137,7 +161,7 @@ function markFailed(seriesId: string): void {
 
       <div class="grid flex-1 grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         <article
-          v-for="item in group.items"
+          v-for="item in visibleItems(group)"
           :key="item.seriesId"
           class="group relative cursor-pointer rounded-2xl focus-ring"
           role="button"
@@ -207,6 +231,16 @@ function markFailed(seriesId: string): void {
             </span>
           </div>
         </article>
+
+        <!-- "Show more" for groups with more items than the visible cap -->
+        <button
+          v-if="group.items.length > visibleItems(group).length"
+          type="button"
+          class="col-span-full mt-1 rounded-2xl border border-dashed border-line bg-surface/40 px-4 py-3 text-sm text-muted transition hover:border-accent/40 hover:text-ink focus-ring"
+          @click="showMore(group)"
+        >
+          显示更多（还有 {{ group.items.length - visibleItems(group).length }} 条）
+        </button>
       </div>
     </section>
   </div>
