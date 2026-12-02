@@ -54,6 +54,7 @@ export default defineConfig({
           items: [
             { text: '01：本地开发与运行', link: '/guides/01-本地开发与运行' },
             { text: '02：Docker 部署与 Compose 管理', link: '/guides/02-Docker部署与compose管理' },
+            { text: '03：SDK 材料来源与预置', link: '/guides/03-SDK材料来源与预置' },
           ],
         },
       ],
