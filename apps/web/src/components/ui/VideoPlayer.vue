@@ -184,7 +184,7 @@ watch(
 
 <template>
   <div
-    class="mx-auto w-full overflow-hidden rounded-[1.75rem] border border-line bg-black shadow-card"
+    class="video-player-shell mx-auto w-full overflow-hidden rounded-[1.75rem] border border-line bg-black shadow-card"
   >
     <video
       v-if="src"

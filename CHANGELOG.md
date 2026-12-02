@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.14.0] - 2026-12-02
+
+### Added
+
+- 播放页「网页全屏」：新增 schema 动作 `toggle-fullscreen`（沉浸式网页全屏，非浏览器 Fullscreen API）。`useUiStore` 新增 `immersive` 状态，`App.vue` 隐藏 header/footer，`main`（PageShell）去 max-width + 居中 + 内边距铺满视口，播放器 `max-h-[72vh]` 限制释放。`playPage` 信息卡加「网页全屏」按钮；视图层用 `.app-immersive` + `main:fullscreen` 铺满；击不离页签，选集/倍速/连播操作保留。
+
+## [0.13.0] - 2026-12-02
+
+### Added
+
+- BFF ETag + Cache-Control：`apps/server/src/app.ts` 自实现 `etagMiddleware`（SHA-1 强 ETag），数据路由（catalog/search/detail/new-releases/suggest/series/search/series/sequels/play）挂 `Cache-Control: public, max-age=30, stale-while-revalidate=300`；客户端原生 fetch 带 `If-None-Match`，命中 304 无 body，重进页面 30s 内不再重新取数。
+- 封面图占位增强：`CoverImage.vue` 加 `decoding="async"`（浏览器异步解码不阻塞主线程）+ 加载中 1.2s shimmer 扫光 + 200ms 淡入，消除首屏封面「闪一下」。
+- `maybeReload` 100ms 防抖：`use-page-data.ts` watch 触发合并到 100ms 窗口，用户快速切 source/quality 或 KeepAlive 反复激活时不再产生并行 reload 请求风暴。
+- 预加载 video 时长上限：`preload.ts` 加 80% duration 或 90s 轮询上限，防止 1080p HEVC 大集（20–50MB）在弱网下内存尖峰；超限后释放隐藏元素，剩余部分交给冷启动。
+- 历史页时间轴虚拟化：`HistoryTimeline.vue` 每组最多渲染 30 张卡片，「更早」组超出显示「显示更多（还有 N 条）」按钮，点一下 +30；DOM 节点数封顶，重度用户（历史 100+ 条）不再布局抖动。
+- `trackRequests` 平对象化：`client.ts` 显式绑定 8 个 `HongguoApi` 方法替代 Proxy + `Reflect.get`，每次调用省 2–5µs。
+
 ## [0.12.0] - 2026-12-02
 
 ### Added

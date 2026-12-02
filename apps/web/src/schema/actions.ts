@@ -8,6 +8,7 @@ import { useLibraryStore } from '../stores/library';
 import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
 import { useSchemaEditorStore } from '../stores/schema-editor';
+import { useUiStore } from '../stores/ui';
 import { resolveValue, type ActionDispatch, type RuntimeContext } from './runtime';
 
 function cleanQuery(query: Record<string, unknown> | undefined): Record<string, string> {
@@ -187,6 +188,21 @@ export function useSchemaActions(
         case 'back':
           router.back();
           break;
+        /**
+         * Toggle "web fullscreen" — an immersive mode that hides the global
+         * header/footer/background so the current page (play page) fills the
+         * whole browser viewport. This is NOT the browser Fullscreen API
+         * (which would occupy the physical display); the user stays in the tab
+         * and can keep operating the episode picker / speed / auto-continue.
+         */
+        case 'toggle-fullscreen': {
+          const ui = useUiStore(pinia);
+          ui.toggleImmersive();
+          toast[ui.immersive ? 'success' : 'info'](
+            ui.immersive ? '已进入网页全屏（沉浸模式）' : '已退出网页全屏',
+          );
+          break;
+        }
       }
     }
   };

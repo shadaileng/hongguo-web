@@ -4,16 +4,21 @@ import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { appNav } from '@hongguo/schema';
 import { useSettingsStore } from './stores/settings';
 import { useLoadingStore } from './stores/loading';
+import { useUiStore } from './stores/ui';
 import { useDelayedFlag } from './composables/use-delayed-flag';
 import ToastHost from './components/ui/ToastHost.vue';
 import GlobalLoadingBar from './components/GlobalLoadingBar.vue';
 
 const settings = useSettingsStore();
 const loading = useLoadingStore();
+const ui = useUiStore();
 const route = useRoute();
 
 /** Debounced so quick cached responses don't flash the indicator. */
 const showLoading = useDelayedFlag(() => loading.active);
+
+/** Immersive mode hides the global header/footer so the page fills the viewport. */
+const immersive = computed(() => ui.immersive);
 
 function isActive(to: string): boolean {
   return to === '/' ? route.path === '/' : route.path.startsWith(to);
@@ -23,10 +28,10 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col">
+  <div class="flex min-h-screen flex-col" :class="immersive ? 'app-immersive' : ''">
     <GlobalLoadingBar :visible="showLoading" />
 
-    <header class="sticky top-0 z-30 border-b border-line bg-app">
+    <header v-if="!immersive" class="sticky top-0 z-30 border-b border-line bg-app">
       <div class="mx-auto flex w-full max-w-7xl items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">
         <RouterLink to="/" class="focus-ring flex items-center gap-2 rounded-xl">
           <span
@@ -71,7 +76,7 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
       </RouterView>
     </div>
 
-    <footer class="border-t border-line py-8 text-center text-xs leading-6 text-muted">
+    <footer v-if="!immersive" class="border-t border-line py-8 text-center text-xs leading-6 text-muted">
       仅用于个人学习研究 · 不存储、不转发任何视频内容 · 内容版权归原权利方所有
       <br />
       代码以 GPL-3.0 发布，核心逻辑来源于

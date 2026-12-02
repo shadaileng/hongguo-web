@@ -698,6 +698,11 @@ export const playPage: PageSchema = {
                         props: { label: '刷新片源', variant: 'secondary' },
                         on: { click: { type: 'refresh' } },
                       },
+                      {
+                        type: 'button',
+                        props: { label: '网页全屏', variant: 'secondary' },
+                        on: { click: { type: 'toggle-fullscreen' } },
+                      },
                     ],
                   },
                   {

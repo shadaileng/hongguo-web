@@ -29,7 +29,8 @@ export type SchemaActionType =
   | 'draft-schema'
   | 'save-schema'
   | 'reset-schema'
-  | 'load-schema-remote';
+  | 'load-schema-remote'
+  | 'toggle-fullscreen';
 
 export interface SchemaAction {
   type: SchemaActionType;
