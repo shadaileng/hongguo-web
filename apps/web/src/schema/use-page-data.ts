@@ -161,6 +161,21 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   // KeepAlive 页面重新激活时复用缓存；过期则后台刷新（保留旧内容）。
   onActivated(maybeReload);
 
+  /**
+   * 防抖重载：watch 会在 route.fullPath / settings.* 每次变化时触发，
+   * 用户快速切换 source + quality、或 KeepAlive 激活反复触发时会产生
+   * 一串并行的 reload()，每个又拉 N 个数据源。合并到 100ms 窗口内
+   * 只跑一次，避免请求风暴。
+   */
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  function debouncedMaybeReload(): void {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      maybeReload();
+    }, 100);
+  }
+
   watch(
     () => [
       route.fullPath,
@@ -169,7 +184,7 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
       settings.source,
       settings.quality,
     ],
-    () => maybeReload(),
+    () => debouncedMaybeReload(),
   );
 
   return { state, reload, hasRendered, updating };
