@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.1] - 2026-12-02
+
+### Fixed
+
+- 修复 V5 签名片源解析：`parseSignedPlayResponse` 之前只兼容 `video_list` 为对象的形态；preload 路由（`reading.snssdk.com/.../multi_video_model/preload/v1`）返回的 `video_model` 是 JSON 字符串且内层 `video_list` 为**数组**（360p–1080p 五档 + `spade_a` 加密材料），导致解析出 0 个 option、BFF 记 `EMPTY_RESPONSE`、播放只剩公开 360p fallback。现同时兼容两种形态，1080p HEVC 经签名路由恢复可用。
+
 ## [0.10.0] - 2026-12-02
 
 ### Added
