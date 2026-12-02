@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onDeactivated, ref, watch } from 'vue';
+import { onDeactivated, onUnmounted, ref, watch } from 'vue';
 import type { ActionMap } from './types';
 import { preloadNextEpisode, clearPreloaded } from '../../services/preload';
 
@@ -76,6 +76,11 @@ onDeactivated(() => {
 function ended(event?: Event): void {
   props.actions?.ended?.(event);
 }
+
+/** Release the hidden preload video on unmount so we don't leak it. */
+onUnmounted(() => {
+  clearPreloaded();
+});
 </script>
 
 <template>
