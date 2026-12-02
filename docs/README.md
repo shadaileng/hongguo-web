@@ -68,7 +68,7 @@ docs/
 | 播放页体验增强方案（预加载 / 音量 / 进度、网页全屏） | v1.2.0 | 方案 | [plans/18](./plans/18-播放页体验增强方案.md) | 下一集预加载、音量记忆、播放进度记住、网页全屏；性能优化（ETag / 代码分割 / 图片占位 / 防抖 / 虚拟化 / 平对象） | 🏁 已完成 |
 | 总体架构与模块划分 | v1.5.9 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`）、端口适配器与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.0.0 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建整个项目的分阶段步骤、配置原文、关键算法与验收清单 | 🚧 进行中 |
-| 本地开发与运行 | v1.4.41 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量、播放链路日志、SDK 材料排障 | 🚧 进行中 |
+| 本地开发与运行 | v1.4.42 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量、播放链路日志、`check:chain` 诊断与 SDK 材料排障 | 🚧 进行中 |
 | Docker 部署与 Compose 管理 | v1.2.1 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、环境变量、`/data` 持久化、SDK 材料预置与排障 | 🚧 进行中 |
 | SDK 材料来源与预置 | v1.1.0 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验与部署预置 | 🚧 进行中 |
 | 核心包 API 参考 | v1.0.14 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`、BFF REST 与上游字段 | 🚧 进行中 |
@@ -154,6 +154,7 @@ docs/
 | 0.14.0 | v1.49.0 | SDK 材料改为直接放入 `hongguo-data` 卷的 `/data/python-decoder/`，去掉宿主机 `sdk-assets/` 挂载与 entrypoint |
 | 0.14.0 | v1.50.0 | 新增指南：SDK 材料来源、原项目处理链路、hash 校验与部署预置步骤 |
 | 0.14.0 | v1.51.0 | 新增稳定在线下载：从官网 zlink 落地页动态解析 APK 地址，标准 zip 条目提取材料；实测 4.5s 自动下载、解码返回 5 档清晰度 |
+| 0.15.0 | v1.52.0 | 新增 `pnpm run check:chain` 分层链路诊断，逐层检查材料、HTTP、decoder、SDK 解码、签名路由与 BFF |
 
 
 ## 执行进度
