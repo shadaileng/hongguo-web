@@ -52,7 +52,7 @@ docker compose up -d --build
 | 命令 | 说明 |
 |------|------|
 | `pnpm run build` | 构建 packages + 服务端类型检查 + web 生产构建 |
-| `pnpm test` | 运行全仓单元测试（15 core + 3 schema + 40 signing） |
+| `pnpm test` | 运行全仓单元测试（core 43 + schema 9 + signing 54） |
 | `pnpm run typecheck` | 全仓类型检查 |
 | `pnpm run docs:dev` | 本地预览文档站 |
 | `pnpm run docs:build` | 构建文档站 |
@@ -70,7 +70,7 @@ docker compose up -d --build
 | 发现 | `/` | 热播榜单 + 真人 + 漫剧 + AI，四个分区并行加载 |
 | 搜索 | `/search?q=&page=` | 关键词搜索，分页，空态 |
 | 详情 | `/detail/:id` | 封面、简介、标签、免费集数、选集网格 |
-| 播放 | `/play/:id/:vid` | `<video>` 播放、当前集高亮、刷新片源 |
+| 播放 | `/play/:id/:vid` | `<video>` 播放、倍速选择（0.75×–2×）、当前集高亮、刷新片源 |
 | 设置 | `/settings` | 线路模式、片源平台（红果/DramaBox/ReelShort/河马/西饭）、BFF 地址、自动播放、清晰度（待完善）、主题 |
 | 我的 | `/library` | 本地收藏与观看历史（仅存浏览器，不依赖账号） |
 | Schema 编辑器 | `/editor` | 编辑/校验页面 schema，本地覆盖优先；可加载 `/api/schemas` |

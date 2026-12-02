@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.10.0] - 2026-12-02
+
+### Added
+
+- 播放页新增倍速选择：`SegmentedControl.vue`（schema `segmented`）提供 0.75× / 1× / 1.25× / 1.5× / 2×，写入 `settings.playbackRate` 并持久化到 localStorage。
+- `VideoPlayer` 新增 `rate` 属性，在 `loadedmetadata` 与倍速变更时同步 `playbackRate`，切换集数后仍然生效。
+- `SCHEMA_VERSION` 升 `1.3.0`（新增 `segmented` 节点，播放页结构变化）。
+
 ## [0.9.0] - 2026-12-02
 
 ### Added
