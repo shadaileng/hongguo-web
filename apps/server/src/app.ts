@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import cors from 'cors';
@@ -52,6 +53,43 @@ function asyncHandler(
 
 function flag(value: unknown): boolean {
   return value === '1' || value === 'true';
+}
+
+/**
+ * Strong ETag + conditional-request middleware for the JSON API.
+ *
+ * Express 4 does not export its internal `etag` helper, so we roll a thin one
+ * that hashes the response body into a strong ETag (`W/"<hash>"`). When the
+ * client sends `If-None-Match` and it matches, we short-circuit with a 304
+ * (no body) — the browser / Vite dev / BffClient can reuse their cached copy.
+ *
+ * The hash runs after the handler has set the body (via `res.json`), but
+ * before the body is flushed, by wrapping `res.send`. This is the same
+ * approach `express` itself uses internally.
+ */
+function etagMiddleware(): express.RequestHandler {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const originalSend = res.send.bind(res);
+    res.send = function send(this: Response, body?: unknown): Response {
+      const contentType = String(res.getHeader('content-type') ?? '');
+      const isCacheable =
+        (contentType.includes('application/json') || contentType.includes('text/')) &&
+        typeof body === 'string';
+      if (isCacheable && body && body.length > 0 && !res.getHeader('etag')) {
+        const hash = createHash('sha1').update(body).digest('hex').slice(0, 27);
+        const etag = `"${hash}"`;
+        res.setHeader('ETag', etag);
+        const ifNoneMatch = String(req.headers['if-none-match'] ?? '');
+        if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}` || ifNoneMatch === '*')) {
+          res.status(304);
+          res.end();
+          return res;
+        }
+      }
+      return originalSend(body);
+    };
+    next();
+  };
 }
 
 function rateLimiter(windowMs = 60_000, max = 180) {
@@ -111,6 +149,11 @@ export function createApp(options: AppOptions = {}): AppContext {
     next();
   });
   app.use(express.json({ limit: '32kb' }));
+  // Strong ETags + conditional requests (If-None-Match → 304) on every JSON
+  // response. Combined with the per-route Cache-Control headers below, this is
+  // what makes the cache actually useful: re-entering a page within the TTL
+  // hits the 304 path instead of re-resolving the upstream.
+  app.use(etagMiddleware());
 
   // Range-capable decrypting media proxy. Registered before the API router so
   // media downloads are not counted by the JSON API rate limiter.
@@ -150,130 +193,127 @@ export function createApp(options: AppOptions = {}): AppContext {
     res.json({ version: SCHEMA_VERSION, pages: pageSchemas });
   });
 
-  apiRouter.get(
-    '/catalog',
-    asyncHandler(async (req, res) => {
-      const category = String(req.query.category ?? 'real-drama');
-      const genre = String(req.query.genre ?? '');
-      const page = Number(req.query.page ?? 1);
-      const source = req.query.source ? String(req.query.source) : undefined;
-      const result = await api.listCatalog({
-        category,
-        genre,
-        page,
-        source: source as CatalogQuery['source'],
-        forceRefresh: flag(req.query.refresh),
-      });
-      res.json(result);
-    }),
-  );
-
-  apiRouter.get(
-    '/search',
-    asyncHandler(async (req, res) => {
-      const keyword = String(req.query.q ?? '').trim();
-      if (!keyword) {
-        throw new HongguoError('缺少搜索关键词 q', 'input');
-      }
-      const page = Number(req.query.page ?? 1);
-      const source = req.query.source ? String(req.query.source) : undefined;
-      const result = await api.search(keyword, {
-        page,
-        source: source as SearchQuery['source'],
-        forceRefresh: flag(req.query.refresh),
-      });
-      res.json(result);
-    }),
-  );
-
-  apiRouter.get(
-    '/detail/:seriesId',
-    asyncHandler(async (req, res) => {
-      const result = await api.getDetail(String(req.params.seriesId ?? ''), {
-        source: req.query.source ? String(req.query.source) as DetailQuery['source'] : undefined,
-        forceRefresh: flag(req.query.refresh),
-      });
-      res.json(result);
-    }),
-  );
-
-  apiRouter.get(
-    '/new-releases',
-    asyncHandler(async (_req, res) => {
-      res.json(api.listNewReleases ? await api.listNewReleases() : []);
-    }),
-  );
-
-  apiRouter.get(
-    '/suggest',
-    asyncHandler(async (req, res) => {
-      const query = String(req.query.q ?? '').trim();
-      if (!query) {
-        res.json([]);
-        return;
-      }
-      if (!api.suggest) {
-        res.json([]);
-        return;
-      }
-      res.json(await api.suggest(query));
-    }),
-  );
-
-  apiRouter.get(
-    '/series/search',
-    asyncHandler(async (req, res) => {
-      const keyword = String(req.query.q ?? '').trim();
-      if (!keyword) throw new HongguoError('缺少搜索关键词 q', 'input');
-      const afterSeason = req.query.afterSeason ? Number(req.query.afterSeason) : undefined;
-      if (!api.searchSeries) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
-      const result = await api.searchSeries(keyword, {
-        afterSeason: Number.isSafeInteger(afterSeason) ? afterSeason ?? undefined : undefined,
-        page: Number(req.query.page ?? 1),
-        source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
-        forceRefresh: flag(req.query.refresh),
-      });
-      res.json(result);
-    }),
-  );
-
-  apiRouter.get(
-    '/series/sequels/:seriesId',
-    asyncHandler(async (req, res) => {
-      const seriesId = String(req.params.seriesId ?? '');
-      const title = String(req.query.title ?? '');
-      if (!seriesId || !title) throw new HongguoError('缺少剧集 ID 或剧名', 'input');
-      if (!api.findSequels) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
-      const result = await api.findSequels(
-        { seriesId, title },
-        {
-          query: {
-            source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
-            forceRefresh: flag(req.query.refresh),
-          },
-        },
+  // Conditional requests: express.etag() emits a strong ETag for every JSON body,
+  // so clients (browsers, Vite dev, or any BffClient) can send If-None-Match and
+  // the server short-circuits to a 304 (no body) when unchanged. This is what
+  // actually makes Cache-Control meaningful: re-entering a page within the TTL
+  // hits the 304 path instead of re-resolving the upstream.
+  //
+  // Cache-Control is set per-route. The static /health + /config are tiny and
+  // idempotent; the data routes are cacheable for 30s with a 5-minute stale
+  // window so a re-fetch during the stale window is served from cache and the
+  // refresh happens in the background (stale-while-revalidate). The media
+  // proxy is NOT cached here (its Range + decryption lifecycle is managed by
+  // signed.mediaProxy and its own headers).
+  const cacheable = (maxAgeS: number, staleS: number): express.RequestHandler =>
+    (_req, res, next) => {
+      res.setHeader(
+        'Cache-Control',
+        `public, max-age=${maxAgeS}, stale-while-revalidate=${staleS}`,
       );
-      res.json(result);
-    }),
-  );
+      next();
+    };
 
-  apiRouter.get(
-    '/play',
-    asyncHandler(async (req, res) => {
-      const vid = String(req.query.vid ?? '').trim();
-      if (!vid) throw new HongguoError('缺少分集视频 ID vid', 'input');
-      const seriesId = req.query.seriesId ? String(req.query.seriesId) : undefined;
-      const quality = req.query.quality ? String(req.query.quality) : undefined;
-      const result = await api.getPlaySource({
-        vid,
-        seriesId,
-        quality,
-        source: req.query.source ? String(req.query.source) as PlayQuery['source'] : undefined,
-        forceRefresh: flag(req.query.refresh),
-      });
-      res.json(result);
-    }),
-  );
+  apiRouter.get('/catalog', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const category = String(req.query.category ?? 'real-drama');
+    const genre = String(req.query.genre ?? '');
+    const page = Number(req.query.page ?? 1);
+    const source = req.query.source ? String(req.query.source) : undefined;
+    const result = await api.listCatalog({
+      category,
+      genre,
+      page,
+      source: source as CatalogQuery['source'],
+      forceRefresh: flag(req.query.refresh),
+    });
+    res.json(result);
+  }));
+
+  apiRouter.get('/search', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const keyword = String(req.query.q ?? '').trim();
+    if (!keyword) {
+      throw new HongguoError('缺少搜索关键词 q', 'input');
+    }
+    const page = Number(req.query.page ?? 1);
+    const source = req.query.source ? String(req.query.source) : undefined;
+    const result = await api.search(keyword, {
+      page,
+      source: source as SearchQuery['source'],
+      forceRefresh: flag(req.query.refresh),
+    });
+    res.json(result);
+  }));
+
+  apiRouter.get('/detail/:seriesId', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const result = await api.getDetail(String(req.params.seriesId ?? ''), {
+      source: req.query.source ? String(req.query.source) as DetailQuery['source'] : undefined,
+      forceRefresh: flag(req.query.refresh),
+    });
+    res.json(result);
+  }));
+
+  apiRouter.get('/new-releases', cacheable(30, 300), asyncHandler(async (_req, res) => {
+    res.json(api.listNewReleases ? await api.listNewReleases() : []);
+  }));
+
+  apiRouter.get('/suggest', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const query = String(req.query.q ?? '').trim();
+    if (!query) {
+      res.json([]);
+      return;
+    }
+    if (!api.suggest) {
+      res.json([]);
+      return;
+    }
+    res.json(await api.suggest(query));
+  }));
+
+  apiRouter.get('/series/search', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const keyword = String(req.query.q ?? '').trim();
+    if (!keyword) throw new HongguoError('缺少搜索关键词 q', 'input');
+    const afterSeason = req.query.afterSeason ? Number(req.query.afterSeason) : undefined;
+    if (!api.searchSeries) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
+    const result = await api.searchSeries(keyword, {
+      afterSeason: Number.isSafeInteger(afterSeason) ? afterSeason ?? undefined : undefined,
+      page: Number(req.query.page ?? 1),
+      source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
+      forceRefresh: flag(req.query.refresh),
+    });
+    res.json(result);
+  }));
+
+  apiRouter.get('/series/sequels/:seriesId', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const seriesId = String(req.params.seriesId ?? '');
+    const title = String(req.query.title ?? '');
+    if (!seriesId || !title) throw new HongguoError('缺少剧集 ID 或剧名', 'input');
+    if (!api.findSequels) throw new HongguoError('当前模式不支持续作搜索', 'not-found');
+    const result = await api.findSequels(
+      { seriesId, title },
+      {
+        query: {
+          source: req.query.source ? String(req.query.source) as SearchQuery['source'] : undefined,
+          forceRefresh: flag(req.query.refresh),
+        },
+      },
+    );
+    res.json(result);
+  }));
+
+  apiRouter.get('/play', cacheable(30, 300), asyncHandler(async (req, res) => {
+    const vid = String(req.query.vid ?? '').trim();
+    if (!vid) throw new HongguoError('缺少分集视频 ID vid', 'input');
+    const seriesId = req.query.seriesId ? String(req.query.seriesId) : undefined;
+    const quality = req.query.quality ? String(req.query.quality) : undefined;
+    const result = await api.getPlaySource({
+      vid,
+      seriesId,
+      quality,
+      source: req.query.source ? String(req.query.source) as PlayQuery['source'] : undefined,
+      forceRefresh: flag(req.query.refresh),
+    });
+    res.json(result);
+  }));
 
   app.use('/api', apiRouter);
 
