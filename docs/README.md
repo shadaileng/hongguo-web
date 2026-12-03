@@ -64,15 +64,15 @@ docs/
 | 搜索联想方案 | v1.1.0 | 方案 | [plans/14](./plans/14-搜索联想方案.md) | 官网搜索联想词接入（已实施） | 🏁 已完成 |
 | 近期上新方案 | v1.1.1 | 方案 | [plans/15](./plans/15-近期上新方案.md) | App 分类接口近 7 天上新列表（已实施） | 🏁 已完成 |
 | 项目收尾与最终验收方案 | v1.1.0 | 方案 | [plans/16](./plans/16-项目收尾与最终验收方案.md) | 全量复核与交付状态报告 | 🏁 |
-| 全局加载与路由缓存方案 | v1.0.1 | 方案 | [plans/17](./plans/17-全局加载与路由缓存方案.md) | 全局请求进度条与「加载中」胶囊、KeepAlive 路由缓存与 5 分钟刷新 TTL | 🏁 已完成 |
-| 播放页体验增强方案（预加载 / 音量 / 进度、网页全屏） | v1.2.0 | 方案 | [plans/18](./plans/18-播放页体验增强方案.md) | 下一集预加载、音量记忆、播放进度记住、网页全屏；性能优化（ETag / 代码分割 / 图片占位 / 防抖 / 虚拟化 / 平对象） | 🏁 已完成 |
+| 全局加载与路由缓存方案 | v1.0.3 | 方案 | [plans/17](./plans/17-全局加载与路由缓存方案.md) | 全局请求进度条与「加载中」胶囊、KeepAlive 路由缓存与 5 分钟刷新 TTL（播放页已移出缓存） | 🏁 已完成 |
+| 播放页体验增强方案（预加载 / 音量 / 进度、网页全屏） | v1.8.2 | 方案 | [plans/18](./plans/18-播放页体验增强方案.md) | 下一集预加载、音量记忆、播放进度记住、网页全屏；性能优化（ETag / 代码分割 / 图片占位 / 防抖 / 虚拟化 / 平对象）；播放页免缓存与详情页数据接力；播放源整链失败重试；倍速下拉框（inline 布局） | 🏁 已完成 |
 | 总体架构与模块划分 | v1.5.9 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`）、端口适配器与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.0.0 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建整个项目的分阶段步骤、配置原文、关键算法与验收清单 | 🚧 进行中 |
-| 本地开发与运行 | v1.4.42 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量、播放链路日志、`check:chain` 诊断与 SDK 材料排障 | 🚧 进行中 |
+| 本地开发与运行 | v1.4.43 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、环境变量（`PLAY_RETRY_ENABLED`）、播放链路日志、`check:chain` 诊断与 SDK 材料排障 | 🚧 进行中 |
 | Docker 部署与 Compose 管理 | v1.2.1 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、环境变量、`/data` 持久化、SDK 材料预置与排障 | 🚧 进行中 |
 | SDK 材料来源与预置 | v1.1.0 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验与部署预置 | 🚧 进行中 |
 | 核心包 API 参考 | v1.0.14 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`、BFF REST 与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.10.0 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、播放链路可追踪性与待办 | 🚧 持续维护 |
+| 原项目移植进度跟踪 | v1.10.8 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、播放链路可追踪性与待办 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 
@@ -155,6 +155,13 @@ docs/
 | 0.14.0 | v1.50.0 | 新增指南：SDK 材料来源、原项目处理链路、hash 校验与部署预置步骤 |
 | 0.14.0 | v1.51.0 | 新增稳定在线下载：从官网 zlink 落地页动态解析 APK 地址，标准 zip 条目提取材料；实测 4.5s 自动下载、解码返回 5 档清晰度 |
 | 0.15.0 | v1.52.0 | 新增 `pnpm run check:chain` 分层链路诊断，逐层检查材料、HTTP、decoder、SDK 解码、签名路由与 BFF |
+| 0.15.0 | v1.53.0 | 播放页免缓存与详情页数据接力：播放页绕开 KeepAlive、`play-handoff` 单次接力预填、play store 防旧 source 残留；schema 测试 9 → 11 |
+| 0.15.0 | v1.54.0 | 规划播放源整链失败重试：BFF 限次重试可恢复错误（2 轮 / 8s 预算 / 开关），失败不缓存、错误 kind 不变（待实施） |
+| 0.15.0 | v1.55.0 | 播放源整链失败重试已实施：core `isRetryableError()`、BFF 2 轮重试 + `PLAY_RETRY_ENABLED` + `play:retry` 日志；core 测试 49 → 51，总计 117/117 |
+| 0.15.0 | v1.57.0 | 规划播放页倍速由五档胶囊按钮改为原生下拉框（复用已有 `select` 节点），保持档位与持久化语义，减少信息卡占用（待实施） |
+| 0.15.0 | v1.58.0 | 倍速下拉框已实施：`playPage` 改用 `select` + `w-24 shrink-0`，档位与 `settings.playbackRate` 持久化不变；全仓 117/117 通过 |
+| 0.15.0 | v1.59.0 | 修复倍速 label 换行：`SelectField` 新增 `variant: 'inline'`，`playPage` 倍速改 inline 布局，settings 页默认 block 不变 |
+| 0.15.0 | v1.60.0 | 修复倍速下拉框的 Vue prop 警告：`SelectField.value` 放宽为 `string \| number`（`settings.playbackRate` 为数值） |
 
 
 ## 执行进度
@@ -272,6 +279,21 @@ docs/
 | 18 播放页体验增强方案 | 11. `trackRequests` Proxy → 平对象 | 🏁 |
 | 18 播放页体验增强方案 | 12. 播放页网页全屏（`toggle-fullscreen` + 沉浸模式 `app-immersive`） | 🏁 |
 | 18 播放页体验增强方案 | 13. 类型检查/构建验证与文档同步 | 🏁 |
+| 18 播放页体验增强方案 | 15. 播放页绕开 KeepAlive + 离开时清沉浸模式 | 🏁 |
+| 18 播放页体验增强方案 | 16. 新增 `play-handoff` store（60s TTL + 单次消费） | 🏁 |
+| 18 播放页体验增强方案 | 17. `navigate` / `play-next` 支持 `handoff` + 详情页与选集入口传入 | 🏁 |
+| 18 播放页体验增强方案 | 18. `usePageData` seed 预填 + `play` 加入 `VOLATILE_PAGES` | 🏁 |
+| 18 播放页体验增强方案 | 19. `play` store 清旧 source + `expiresAt` 校验 + key 含 source/quality | 🏁 |
+| 18 播放页体验增强方案 | 20. `VideoPlayer` unmount 暂停 + 单测/构建验证 | 🏁 |
+| 18 播放页体验增强方案 | 21. 文档同步（README / 17 / 跟踪表） | 🏁 |
+| 18 播放页体验增强方案 | 22. core 新增 `isRetryableError()` 与单测 | 🏁 |
+| 18 播放页体验增强方案 | 23. BFF 整链重试（2 轮 / 250ms / 第二轮预算 / 开关 / 日志） | 🏁 |
+| 18 播放页体验增强方案 | 24. 失败不缓存 + 错误 kind/状态码保持（代码层验证） | 🏁 |
+| 18 播放页体验增强方案 | 25. `test` / `typecheck` / `build` / `docs:build` 验证与文档同步 | 🏁 |
+| 18 播放页体验增强方案 | 26. `playPage` 倍速节点改为 `select` + 宽度 class | 🏁 |
+| 18 播放页体验增强方案 | 27. schema 单测改为 `select` + `test` / `typecheck` / `build` | 🏁 |
+| 18 播放页体验增强方案 | 28. 浏览器确认窄屏占用与档位实时生效 | 📋 |
+| 18 播放页体验增强方案 | 29. 修复倍速 label 换行（`SelectField` `variant: 'inline'`） | 🏁 |
 
 ## 约定
 

@@ -1,5 +1,5 @@
 import type { DataSourceRegistry } from '@hongguo/schema';
-import { parseSeasonTitle } from '@hongguo/core';
+import { parseSeasonTitle, type DramaDetail } from '@hongguo/core';
 import { pinia } from '../stores/pinia';
 import { useCatalogStore } from '../stores/catalog';
 import { useSearchStore } from '../stores/search';
@@ -18,6 +18,29 @@ function text(value: unknown, fallback = ''): string {
 function number(value: unknown, fallback: number): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** Episode metadata for a vid, shared by the data source and the detail→play hand-off. */
+export function episodeAt(detail: DramaDetail, vid: string): {
+  index: number;
+  title: string;
+  total: number;
+  webAvailable: boolean | null;
+} {
+  const episode = detail.episodes.find((item) => item.vid === vid);
+  return {
+    index: episode?.index ?? 0,
+    title: episode?.title ?? '',
+    total: detail.total,
+    webAvailable: episode?.webAvailable ?? null,
+  };
+}
+
+/** Next episode for preload, shared by the data source and the hand-off. */
+export function nextEpisode(detail: DramaDetail, vid: string): { vid: string; index: number } | null {
+  const index = detail.episodes.findIndex((item) => item.vid === vid);
+  const next = index >= 0 ? detail.episodes[index + 1] : undefined;
+  return next ? { vid: next.vid, index: next.index } : null;
 }
 
 /**
@@ -50,14 +73,7 @@ export const dataSources: DataSourceRegistry = {
   'detail.episodeAt': async (params) => {
     const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
     const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
-    const vid = text(params.vid);
-    const episode = detail.episodes.find((item) => item.vid === vid);
-    return {
-      index: episode?.index ?? 0,
-      title: episode?.title ?? '',
-      total: detail.total,
-      webAvailable: episode?.webAvailable ?? null,
-    };
+    return episodeAt(detail, text(params.vid));
   },
 
   /**
@@ -67,10 +83,7 @@ export const dataSources: DataSourceRegistry = {
   'detail.nextEpisode': async (params) => {
     const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
     const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
-    const vid = text(params.vid);
-    const index = detail.episodes.findIndex((item) => item.vid === vid);
-    const next = index >= 0 ? detail.episodes[index + 1] : undefined;
-    return next ? { vid: next.vid, index: next.index } : null;
+    return nextEpisode(detail, text(params.vid));
   },
 
   'catalog.newReleases': async () => {
@@ -124,6 +137,7 @@ export const dataSources: DataSourceRegistry = {
       seriesId: text(params.seriesId) || undefined,
       vid: text(params.vid),
       source,
+      quality: text(params.quality) || undefined,
       forceRefresh: Boolean(params.forceRefresh),
     });
     const seriesId = text(params.seriesId);

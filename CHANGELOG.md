@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.16.0] - 2026-12-03
+
+### Added
+
+- 播放页免缓存与详情页数据接力：播放页绕开 KeepAlive，始终使用新实例；详情→播放通过单次消费的 `play-handoff` store 预填标题/封面/简介/选集，避免白屏与上次播放信息残留。
+- 播放源整链失败重试：core 新增 `isRetryableError()`；BFF 在 SDK → V5 → 公开全部失败且错误可恢复时再试一轮（2 轮 / 250ms 退避 / 第二轮 8s 预算），失败不缓存、错误 kind 不变，新增 `PLAY_RETRY_ENABLED` 开关与 `play:retry` 日志。
+- 播放页倍速改为原生下拉框：复用已有 `select` 节点，`SelectField` 新增 `variant: 'inline'` 让 label 与控件同行并放宽 `value` 为 `string | number`，5 档与持久化语义不变。
+
+### Fixed
+
+- 内联 SVG favicon，消除 `/favicon.ico` 404。
+
 ## [0.15.0] - 2026-12-02
 
 ### Added

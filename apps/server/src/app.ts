@@ -28,6 +28,8 @@ export interface AppOptions {
   allowedOrigins?: string[];
   enableRateLimit?: boolean;
   signedPlaybackEnabled?: boolean;
+  /** Retry the whole play chain once on transient total failure (default true). */
+  playRetryEnabled?: boolean;
   pythonDecoderEnabled?: boolean;
   pythonBin?: string;
   cache?: CachePort;
@@ -53,6 +55,14 @@ function asyncHandler(
 
 function flag(value: unknown): boolean {
   return value === '1' || value === 'true';
+}
+
+/** Env flags default to `fallback`; only explicit 0/false turn them off. */
+function envFlag(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === '') return fallback;
+  if (value === '0' || value === 'false') return false;
+  if (value === '1' || value === 'true') return true;
+  return fallback;
 }
 
 /**
@@ -123,6 +133,9 @@ export function createApp(options: AppOptions = {}): AppContext {
     debug: (message) => logger.debug(message),
     pythonDecoderEnabled: options.pythonDecoderEnabled,
     pythonBin: options.pythonBin,
+    playRetryEnabled:
+      options.playRetryEnabled !== false &&
+      envFlag(process.env.PLAY_RETRY_ENABLED, true),
   });
   const baseApi =
     options.api ??

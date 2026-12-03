@@ -37,6 +37,8 @@ export interface SchemaAction {
   /** Route path, supports `{$binding}` interpolation. */
   to?: Binding;
   query?: Record<string, SchemaValue>;
+  /** `navigate` only: carry the current detail snapshot over to the play page. */
+  handoff?: boolean;
   /** Dotted settings-store key for `set`. */
   key?: string;
   value?: SchemaValue;

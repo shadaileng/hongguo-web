@@ -165,8 +165,10 @@ function ended(event?: Event): void {
   if (props.positionVid) positionStore.clear(props.positionVid);
 }
 
-/** Release the hidden preload video and persist position on unmount. */
+/** The play page is no longer KeepAlive-cached: stop audio and release resources on unmount. */
 onUnmounted(() => {
+  const element = video.value;
+  if (element && !element.paused) element.pause();
   clearPreloaded();
   stopSaveTimer();
   savePositionNow();

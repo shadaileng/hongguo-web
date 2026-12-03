@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { appNav } from '@hongguo/schema';
 import { useSettingsStore } from './stores/settings';
@@ -23,6 +23,14 @@ const immersive = computed(() => ui.immersive);
 function isActive(to: string): boolean {
   return to === '/' ? route.path === '/' : route.path.startsWith(to);
 }
+
+// Immersive mode is play-page only; leaving the play page restores the global chrome.
+watch(
+  () => route.name,
+  (name, previous) => {
+    if (previous === 'play' && name !== 'play') ui.clearImmersive();
+  },
+);
 
 const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直连模式'));
 </script>
@@ -70,7 +78,15 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
 
     <div class="flex-1">
       <RouterView v-slot="{ Component, route: currentRoute }">
-        <KeepAlive :max="8">
+        <!-- The play page is never cached: a fresh instance prevents the previous
+             series/episode info from flashing on entry. All routes share
+             SchemaPage, so KeepAlive's `exclude` (component name) cannot be used. -->
+        <component
+          v-if="currentRoute.name === 'play'"
+          :is="Component"
+          :key="String(currentRoute.fullPath)"
+        />
+        <KeepAlive v-else :max="8">
           <component :is="Component" :key="String(currentRoute.name ?? currentRoute.path)" />
         </KeepAlive>
       </RouterView>

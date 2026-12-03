@@ -1,7 +1,9 @@
 import type { ComputedRef } from 'vue';
 import { useRouter } from 'vue-router';
 import type { SchemaAction } from '@hongguo/schema';
+import type { DramaDetail } from '@hongguo/core';
 import { pinia } from '../stores/pinia';
+import { usePlayHandoffStore } from '../stores/play-handoff';
 import { useSettingsStore } from '../stores/settings';
 import { useDetailStore } from '../stores/detail';
 import { useLibraryStore } from '../stores/library';
@@ -9,6 +11,7 @@ import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
 import { useSchemaEditorStore } from '../stores/schema-editor';
 import { useUiStore } from '../stores/ui';
+import { episodeAt, nextEpisode } from './data-sources';
 import { resolveValue, type ActionDispatch, type RuntimeContext } from './runtime';
 
 function cleanQuery(query: Record<string, unknown> | undefined): Record<string, string> {
@@ -38,6 +41,22 @@ export function useSchemaActions(
         case 'navigate': {
           const path = resolveValue<string>(item.to ?? '/', merged, ctx.value) || '/';
           const query = cleanQuery(resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value));
+          if (item.handoff) {
+            query.from = 'detail';
+            const match = /^\/play\/([^/?#]+)\/([^/?#]+)$/.exec(path);
+            const detail = ctx.value.data.detail as DramaDetail | undefined;
+            if (match && detail && Array.isArray(detail.episodes) && detail.episodes.length > 0) {
+              const seriesId = decodeURIComponent(match[1]);
+              const vid = decodeURIComponent(match[2]);
+              if (detail.seriesId === seriesId) {
+                usePlayHandoffStore(pinia).put(settings.source, seriesId, vid, {
+                  detail,
+                  episode: episodeAt(detail, vid),
+                  next: nextEpisode(detail, vid),
+                });
+              }
+            }
+          }
           void router.push({ path, query });
           break;
         }
@@ -76,7 +95,16 @@ export function useSchemaActions(
               toast.info('已经是最后一集');
               return;
             }
-            await router.push(`/play/${next.seriesId ?? seriesId}/${next.vid}`);
+            const nextSeriesId = next.seriesId ?? seriesId;
+            usePlayHandoffStore(pinia).put(settings.source, nextSeriesId, next.vid, {
+              detail,
+              episode: episodeAt(detail, next.vid),
+              next: nextEpisode(detail, next.vid),
+            });
+            await router.push({
+              path: `/play/${nextSeriesId}/${next.vid}`,
+              query: { from: 'autoplay' },
+            });
           })();
           break;
         }

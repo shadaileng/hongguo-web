@@ -9,12 +9,15 @@ export interface SelectOption {
 const props = withDefaults(
   defineProps<{
     label?: string;
-    value?: string;
+    /** String for schema literals, number for settings-backed values (e.g. playbackRate). */
+    value?: string | number;
     options?: SelectOption[];
     hint?: string;
+    /** `inline` keeps the label beside the control for compact toolbars. */
+    variant?: 'block' | 'inline';
     actions?: ActionMap;
   }>(),
-  { label: '', value: '', options: () => [], hint: '' },
+  { label: '', value: '', options: () => [], hint: '', variant: 'block' },
 );
 
 function change(event: Event): void {
@@ -24,10 +27,19 @@ function change(event: Event): void {
 </script>
 
 <template>
-  <label class="block">
-    <span v-if="label" class="mb-1.5 block text-sm font-medium text-ink">{{ label }}</span>
+  <label :class="props.variant === 'inline' ? 'inline-flex items-center gap-2' : 'block'">
+    <span
+      v-if="label"
+      :class="
+        props.variant === 'inline'
+          ? 'shrink-0 text-sm font-medium text-muted'
+          : 'mb-1.5 block text-sm font-medium text-ink'
+      "
+      >{{ label }}</span
+    >
     <select
-      class="focus-ring w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink"
+      class="focus-ring rounded-xl border border-line bg-surface text-sm text-ink"
+      :class="props.variant === 'inline' ? 'w-auto px-2.5 py-1.5' : 'w-full px-3 py-2.5'"
       :value="value"
       @change="change"
     >
@@ -35,6 +47,10 @@ function change(event: Event): void {
         {{ option.label }}
       </option>
     </select>
-    <span v-if="hint" class="mt-1 block text-xs text-muted">{{ hint }}</span>
+    <span
+      v-if="hint"
+      :class="props.variant === 'inline' ? 'text-xs text-muted' : 'mt-1 block text-xs text-muted'"
+      >{{ hint }}</span
+    >
   </label>
 </template>

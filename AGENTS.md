@@ -8,7 +8,7 @@
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
 - 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、账号、自动更新、安装包）。
 - 不使用任何登录、付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.14.0`；Schema 文档版本 `SCHEMA_VERSION = '1.3.0'`。
+- 当前版本 `0.16.0`；Schema 文档版本 `SCHEMA_VERSION = '1.3.0'`。
 
 ## 2. 技术栈与目录
 
@@ -93,7 +93,7 @@ pnpm run docker:logs
 - `apps/server/src/index.ts` 与 `app.ts` 读取：
   - `PORT` = `8787`、`HOST` = `0.0.0.0`、`ALLOWED_ORIGINS` = 空（逗号分隔）
   - `CACHE_DB` = 空（内存缓存；非空则 SQLite）
-  - `SIGNED_PLAYBACK_ENABLED` / `PYTHON_DECODER_ENABLED` 默认 `true`，仅显式 `0`/`false` 关闭
+  - `SIGNED_PLAYBACK_ENABLED` / `PYTHON_DECODER_ENABLED` / `PLAY_RETRY_ENABLED` 默认 `true`，仅显式 `0`/`false` 关闭（`PLAY_RETRY_ENABLED` 控制播放链路全部失败后的整链重试）
   - `LOG_LEVEL` = `info`（`debug`/`info`/`warn`/`error`，ISO 时间戳）
   - `PYTHON_BIN` = 未设则 `python`；`PYTHON_DECODER_CACHE_DIR` 见 4.4
 - Web：`VITE_API_BASE` 默认空字符串（相对路径 / 同源）；设置页 `apiBase` 可覆盖。
@@ -161,10 +161,10 @@ pnpm run docker:logs
 
 更多排障见 `docs/guides/01-本地开发与运行.md`。
 
-## 9. 当前状态快照（2026-12-02）
+## 9. 当前状态快照（2026-12-03）
 
-- 版本 `0.14.0`，Schema `1.3.0`，文档版本关联 v1.46.0。
-- 测试 **113/113**（core 49 + schema 9 + signing 55，构建后）。
+- 版本 `0.16.0`，Schema `1.3.0`，文档版本关联 v1.60.0。
+- 测试 **117/117**（core 51 + schema 11 + signing 55，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
 - 已完成：9 页 Schema 路由、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、历史时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署。
 - 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行。

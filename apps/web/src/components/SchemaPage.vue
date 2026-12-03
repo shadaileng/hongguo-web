@@ -9,6 +9,7 @@ import { useSchemaActions } from '../schema/actions';
 import { normalizeRouteQuery, type RuntimeContext } from '../schema/runtime';
 import { pinia } from '../stores/pinia';
 import { useSettingsStore } from '../stores/settings';
+import { usePlayHandoffStore } from '../stores/play-handoff';
 
 const props = defineProps<{ schemaId: string }>();
 
@@ -16,7 +17,15 @@ const route = useRoute();
 const router = useRouter();
 const settings = useSettingsStore(pinia);
 const schema = computed<PageSchema | undefined>(() => resolvePageSchema(props.schemaId));
-const { state, reload } = usePageData(schema);
+const { state, reload } = usePageData(schema, () => {
+  if (schema.value?.id !== 'play') return null;
+  const seriesId = String(route.params.id ?? '');
+  const vid = String(route.params.vid ?? '');
+  if (!seriesId || !vid) return null;
+  const handoff = usePlayHandoffStore(pinia).take(settings.source, seriesId, vid);
+  if (!handoff) return null;
+  return { detail: handoff.detail, episode: handoff.episode, next: handoff.next };
+});
 
 const ctx = computed<RuntimeContext>(() => ({
   route: {

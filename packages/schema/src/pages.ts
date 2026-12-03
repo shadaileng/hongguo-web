@@ -447,6 +447,8 @@ export const detailPage: PageSchema = {
                       click: {
                         type: 'navigate',
                         to: '/play/{$data.detail.seriesId}/{$data.detail.episodes.0.vid}',
+                        query: { from: 'detail' },
+                        handoff: true,
                       },
                     },
                   },
@@ -496,6 +498,8 @@ export const detailPage: PageSchema = {
               select: {
                 type: 'navigate',
                 to: '/play/{$data.detail.seriesId}/{$event.vid}',
+                query: { from: 'detail' },
+                handoff: true,
               },
             },
           },
@@ -710,10 +714,11 @@ export const playPage: PageSchema = {
                     props: { gap: 'md', align: 'center', wrap: true },
                     children: [
                       {
-                        type: 'segmented',
+                        type: 'select',
                         props: {
                           label: '倍速',
                           value: '$settings.playbackRate',
+                          variant: 'inline',
                           options: [
                             { value: '0.75', label: '0.75×' },
                             { value: '1', label: '1×' },
@@ -722,6 +727,7 @@ export const playPage: PageSchema = {
                             { value: '2', label: '2×' },
                           ],
                         },
+                        class: 'shrink-0',
                         on: { change: { type: 'set', key: 'playbackRate', value: '{$event.value}' } },
                       },
                       {
@@ -758,6 +764,8 @@ export const playPage: PageSchema = {
               select: {
                 type: 'navigate',
                 to: '/play/{$data.detail.seriesId}/{$event.vid}',
+                query: { from: 'detail' },
+                handoff: true,
               },
             },
           },

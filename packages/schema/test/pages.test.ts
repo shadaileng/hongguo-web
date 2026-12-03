@@ -40,6 +40,35 @@ test('detail page binds sequels data source to the current route series', () => 
   assert.deepEqual(spec.params, { seriesId: '{$route.params.id}' });
 });
 
+test('detail page hands its detail snapshot to the play page', () => {
+  const detail = pageSchemas.find((page) => page.id === 'detail');
+  assert.ok(detail, 'detail page exists');
+
+  const firstEpisode = findButton(detail.layout.children as SchemaNode[], '播放第一集');
+  assert.ok(firstEpisode, '播放第一集 button exists');
+  assert.deepEqual(firstEpisode.on?.click, {
+    type: 'navigate',
+    to: '/play/{$data.detail.seriesId}/{$data.detail.episodes.0.vid}',
+    query: { from: 'detail' },
+    handoff: true,
+  });
+
+  const grid = findNode(detail.layout.children as SchemaNode[], 'episode-grid');
+  assert.ok(grid, 'episode-grid exists');
+  const select = grid.on?.select as { handoff?: boolean } | undefined;
+  assert.equal(select?.handoff, true, 'episode selection carries the hand-off');
+});
+
+test('play page keeps the hand-off when selecting another episode', () => {
+  const play = pageSchemas.find((page) => page.id === 'play');
+  assert.ok(play, 'play page exists');
+
+  const grid = findNode(play.layout.children as SchemaNode[], 'episode-grid');
+  assert.ok(grid, 'episode-grid exists');
+  const select = grid.on?.select as { handoff?: boolean } | undefined;
+  assert.equal(select?.handoff, true, 'in-page episode switch carries the hand-off');
+});
+
 test('play page plays the next episode when the player fires ended', () => {
   const play = pageSchemas.find((page) => page.id === 'play');
   assert.ok(play, 'play page exists');
@@ -57,8 +86,11 @@ test('play page exposes a playback rate picker bound to settings', () => {
   assert.ok(videoPlayer, 'video-player node exists');
   assert.equal(videoPlayer.props?.rate, '$settings.playbackRate');
 
-  const picker = findNode(play.layout.children as SchemaNode[], 'segmented');
-  assert.ok(picker, 'segmented node exists');
+  const picker = findNode(play.layout.children as SchemaNode[], 'select');
+  assert.ok(picker, 'select node exists');
+  assert.equal(picker.props?.label, '倍速');
+  assert.equal(picker.props?.variant, 'inline');
+  assert.equal(picker.class, 'shrink-0');
   assert.equal(picker.props?.value, '$settings.playbackRate');
   assert.deepEqual(picker.on?.change, {
     type: 'set',

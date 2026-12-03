@@ -1,4 +1,12 @@
-import { findAppVid, type EpisodeListPort, type HongguoApi, type PlayQuery, type PlaySource } from '@hongguo/core';
+import {
+  findAppVid,
+  HongguoError,
+  isRetryableError,
+  type EpisodeListPort,
+  type HongguoApi,
+  type PlayQuery,
+  type PlaySource,
+} from '@hongguo/core';
 import {
   createMediaProxy,
   createNodeDeviceRequester,
@@ -24,6 +32,8 @@ export interface SignedPlaybackBridgeOptions {
   pythonDecoderEnabled?: boolean;
   pythonBin?: string;
   pythonDecoder?: PythonDecoder;
+  /** Retry the whole play chain once when every channel fails transiently. Default true. */
+  playRetryEnabled?: boolean;
 }
 
 /**
@@ -45,6 +55,12 @@ interface CachedPlaySource {
 
 const PLAY_CACHE_TTL_MS = 45_000;
 const PLAY_CACHE_MAX = 64;
+const PLAY_RETRY_MAX_ROUNDS = 2;
+const PLAY_RETRY_DELAY_MS = 250;
+/** Retries are skipped once the first round already consumed most of this budget. */
+const PLAY_RETRY_SKIP_AFTER_MS = 5_000;
+/** Hard deadline for the retried round only; the first round is left untouched. */
+const PLAY_RETRY_TOTAL_BUDGET_MS = 8_000;
 
 function safeErrorCode(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
@@ -57,6 +73,17 @@ function safeErrorCode(error: unknown): string {
 function safeId(value: unknown): string {
   const text = String(value ?? '');
   return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : '<redacted>';
+}
+
+/** Bound only the retried round; a timed-out request keeps running in the background. */
+function withDeadline<T>(work: Promise<T>, budgetMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new HongguoError('播放链路总预算超时', 'timeout')), budgetMs);
+  });
+  return Promise.race([work, deadline]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 let nextPlayRequestId = 1;
@@ -118,6 +145,7 @@ export function createSignedPlaybackBridge(
   const warn = options.warn ?? (() => {});
   const debug = options.debug ?? (() => {});
   const playCache = new Map<string, CachedPlaySource>();
+  const playRetryEnabled = options.playRetryEnabled !== false;
   const pythonDecoder =
     options.pythonDecoder ??
     createPythonDecoder({
@@ -206,55 +234,87 @@ export function createSignedPlaybackBridge(
           const decodeLabel = safeId(decodeVid ?? '-');
           debug(`play:decode-vid rid=${rid} vid=${vid} decode=${decodeLabel} enabled=${pythonDecoder.enabled}`);
 
-          // 1. Python decode sidecar (official SDK digest protocol). It is the
-          //    only channel that works in the current network and avoids the
-          //    ~10s delay from the failing V5 routes.
-          if (decodeVid) {
-            const stageStart = Date.now();
+          const resolveOnce = async (): Promise<{ source: PlaySource; via: string }> => {
+            // 1. Python decode sidecar (official SDK digest protocol). It is the
+            //    only channel that works in the current network and avoids the
+            //    ~10s delay from the failing V5 routes.
+            if (decodeVid) {
+              const stageStart = Date.now();
+              try {
+                const decoded = await pythonDecoder.decode(decodeVid);
+                const candidates = parseSdkPlayResponse(decoded.model, decodeVid);
+                const chosen = selectPlayOption(candidates, quality);
+                if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
+                const token = mediaProxy.register({
+                  url: chosen.url,
+                  spadeA: chosen.spadeA,
+                  ...(decoded.userAgent ? { userAgent: decoded.userAgent } : {}),
+                });
+                debug(`play:bridge-sdk rid=${rid} vid=${vid} decode=${decodeLabel} q=${chosen.quality ?? quality} ms=${Date.now() - stageStart}`);
+                return { source: toPlaySource(chosen, query.vid, token, quality), via: 'sdk' };
+              } catch (error) {
+                // Never log URLs, tokens or device identity: they are secrets.
+                warn(`Python 解码不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} decode=${decodeLabel} q=${quality} ms=${Date.now() - stageStart}`);
+              }
+            } else {
+              debug(`play:sdk-skip rid=${rid} vid=${vid} reason=${pythonDecoder.enabled ? 'no-decode-vid' : 'disabled'}`);
+            }
+
+            // 2. Signed V5 routes: kept as a fallback for networks where the SDK
+            //    channel is unavailable but the official V5 endpoints answer.
+            const signedStart = Date.now();
             try {
-              const decoded = await pythonDecoder.decode(decodeVid);
-              const candidates = parseSdkPlayResponse(decoded.model, decodeVid);
+              const candidates = await signed.fetchPlayOptions(query.vid);
               const chosen = selectPlayOption(candidates, quality);
               if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
-              const token = mediaProxy.register({
-                url: chosen.url,
-                spadeA: chosen.spadeA,
-                ...(decoded.userAgent ? { userAgent: decoded.userAgent } : {}),
-              });
-              debug(`play:bridge-sdk rid=${rid} vid=${vid} decode=${decodeLabel} q=${chosen.quality ?? quality} ms=${Date.now() - stageStart}`);
-              return remember(toPlaySource(chosen, query.vid, token, quality), 'sdk');
+              const token = mediaProxy.register({ url: chosen.url, spadeA: chosen.spadeA });
+              debug(`play:bridge-signed rid=${rid} vid=${vid} q=${chosen.quality ?? quality} ms=${Date.now() - signedStart}`);
+              return { source: toPlaySource(chosen, query.vid, token, quality), via: 'signed' };
             } catch (error) {
-              // Never log URLs, tokens or device identity: they are secrets.
-              warn(`Python 解码不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} decode=${decodeLabel} q=${quality} ms=${Date.now() - stageStart}`);
+              warn(`签名片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - signedStart}`);
             }
-          } else {
-            debug(`play:sdk-skip rid=${rid} vid=${vid} reason=${pythonDecoder.enabled ? 'no-decode-vid' : 'disabled'}`);
-          }
 
-          // 2. Signed V5 routes: kept as a fallback for networks where the SDK
-          //    channel is unavailable but the official V5 endpoints answer.
-          const signedStart = Date.now();
-          try {
-            const candidates = await signed.fetchPlayOptions(query.vid);
-            const chosen = selectPlayOption(candidates, quality);
-            if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
-            const token = mediaProxy.register({ url: chosen.url, spadeA: chosen.spadeA });
-            debug(`play:bridge-signed rid=${rid} vid=${vid} q=${chosen.quality ?? quality} ms=${Date.now() - signedStart}`);
-            return remember(toPlaySource(chosen, query.vid, token, quality), 'signed');
-          } catch (error) {
-            warn(`签名片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - signedStart}`);
-          }
+            // 3. Public web fallback (360p guest channel).
+            const fallbackStart = Date.now();
+            debug(`play:bridge-fallback rid=${rid} vid=${vid} q=${quality}`);
+            try {
+              const source = await base.getPlaySource(query);
+              return { source, via: 'public' };
+            } catch (error) {
+              warn(`公开片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - fallbackStart}`);
+              throw error;
+            }
+          };
 
-          // 3. Public web fallback (360p guest channel).
-          const fallbackStart = Date.now();
-          debug(`play:bridge-fallback rid=${rid} vid=${vid} q=${quality}`);
-          try {
-            const source = await base.getPlaySource(query);
-            return remember(source, 'public');
-          } catch (error) {
-            warn(`公开片源不可用: ${safeErrorCode(error)} rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - fallbackStart}`);
-            throw error;
+          let lastError: unknown;
+          let attemptsRun = 0;
+          for (let attempt = 1; attempt <= PLAY_RETRY_MAX_ROUNDS; attempt++) {
+            attemptsRun = attempt;
+            try {
+              // The retried round is bounded so a slow upstream cannot stack
+              // two long chains into one request.
+              const remaining = PLAY_RETRY_TOTAL_BUDGET_MS - (Date.now() - startedAt);
+              const result =
+                attempt === 1
+                  ? await resolveOnce()
+                  : await withDeadline(resolveOnce(), Math.max(1, remaining));
+              return remember(result.source, result.via);
+            } catch (error) {
+              lastError = error;
+              const elapsed = Date.now() - startedAt;
+              const canRetry =
+                playRetryEnabled &&
+                attempt < PLAY_RETRY_MAX_ROUNDS &&
+                isRetryableError(error) &&
+                elapsed <= PLAY_RETRY_SKIP_AFTER_MS &&
+                elapsed + PLAY_RETRY_DELAY_MS < PLAY_RETRY_TOTAL_BUDGET_MS;
+              if (!canRetry) break;
+              await new Promise((resolve) => setTimeout(resolve, PLAY_RETRY_DELAY_MS));
+              debug(`play:retry rid=${rid} attempt=${attempt + 1} reason=${safeErrorCode(error)} ms=${Date.now() - startedAt}`);
+            }
           }
+          warn(`play:exhausted rid=${rid} vid=${vid} reason=${safeErrorCode(lastError)} attempts=${attemptsRun} ms=${Date.now() - startedAt}`);
+          throw lastError;
         },
       };
     },

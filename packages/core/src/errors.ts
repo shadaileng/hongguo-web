@@ -31,6 +31,26 @@ export class HongguoError extends Error {
   }
 }
 
+/**
+ * Transient, allow-listed error codes from the signed/decoder channels. Plain
+ * errors carrying any other message are deterministic and must not be retried.
+ */
+const RETRYABLE_ERROR_CODES = new Set([
+  'EMPTY_RESPONSE',
+  'TIMEOUT',
+  'UPSTREAM',
+  'PYTHON_DECODER_TIMEOUT',
+  'PYTHON_DECODER_UNAVAILABLE',
+]);
+
+/** Shared retry decision for the BFF playback chain and error responses. */
+export function isRetryableError(error: unknown): boolean {
+  if (error instanceof HongguoError) return error.retryable;
+  if (!(error instanceof Error)) return false;
+  const code = error.message.split(':', 1)[0] ?? '';
+  return RETRYABLE_ERROR_CODES.has(code);
+}
+
 export function toHongguoError(error: unknown, fallbackMessage = '请求失败'): HongguoError {
   if (error instanceof HongguoError) return error;
   if (error instanceof Error) {

@@ -23,9 +23,17 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
  * state) bypass the TTL: their instance stays cached for instant DOM restore,
  * but the data source always re-reads the store on activation.
  */
-const VOLATILE_PAGES = new Set(['library', 'history', 'settings', 'editor']);
+const VOLATILE_PAGES = new Set(['library', 'history', 'settings', 'editor', 'play']);
 
-export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
+/**
+ * `seed` is a one-shot provider of data already available in memory (detail →
+ * play hand-off). It is consumed on the first load only, so a manual refresh
+ * always re-fetches.
+ */
+export function usePageData(
+  schema: ComputedRef<PageSchema | undefined>,
+  seed?: () => Record<string, unknown> | null,
+) {
   const route = useRoute();
   const settings = useSettingsStore(pinia);
   const state = reactive<PageDataState>({ loading: true, error: null, errorKind: null, data: {} });
@@ -40,6 +48,14 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   let activeSignature = '';
   let activeLoadedAt = 0;
   let inFlight = '';
+
+  /** Consume the seed provider exactly once per page instance. */
+  let seedTaken = false;
+  function takeSeed(): Record<string, unknown> | null {
+    if (seedTaken || !seed) return null;
+    seedTaken = true;
+    return seed();
+  }
 
   function buildContext(): RuntimeContext {
     return {
@@ -78,17 +94,17 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
   }
 
   /** 路由/设置变化或缓存过期时取数；命中缓存且未过期则直接复用。 */
-  function maybeReload(): void {
+  function maybeReload(withSeed = false): void {
     if (!isCurrentPage()) return;
     const sig = signature();
     if (sig === inFlight) return;
     const cacheable = !VOLATILE_PAGES.has(schema.value?.id ?? '');
     const fresh = cacheable && sig === activeSignature && Date.now() - activeLoadedAt < CACHE_TTL_MS;
     if (fresh) return;
-    void reload();
+    void runReload(withSeed);
   }
 
-  async function reload(): Promise<void> {
+  async function runReload(withSeed: boolean): Promise<void> {
     const page = schema.value;
     if (!page) {
       state.loading = false;
@@ -98,6 +114,13 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     }
     // Ignore reloads triggered by actions of a page that is no longer active.
     if (!isCurrentPage()) return;
+
+    const seeded = withSeed ? takeSeed() : null;
+    if (seeded) {
+      // Seeded data is available synchronously: render it instead of a skeleton.
+      hasRendered.value = true;
+      state.data = { ...seeded };
+    }
 
     const sig = signature();
     const current = ++token;
@@ -114,8 +137,10 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     state.errorKind = null;
     const ctx = buildContext();
 
+    // Sources already supplied by the seed (detail / episode / next) need no fetch.
+    const specs = seeded ? page.data.filter((spec) => !(spec.id in seeded)) : page.data;
     const results = await Promise.allSettled(
-      page.data.map(async (spec) => {
+      specs.map(async (spec) => {
         if (!evaluateWhen(spec.when, {}, ctx)) return { id: spec.id, value: null };
         const params = resolveValue<Record<string, unknown>>(spec.params ?? {}, {}, ctx);
         try {
@@ -130,7 +155,7 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
 
     if (current !== token) return;
 
-    const data: Record<string, unknown> = {};
+    const data: Record<string, unknown> = { ...(seeded ?? {}) };
     let error: string | null = null;
     let errorKind: string | null = null;
     for (const result of results) {
@@ -157,7 +182,10 @@ export function usePageData(schema: ComputedRef<PageSchema | undefined>) {
     }
   }
 
-  onMounted(maybeReload);
+  /** Public refresh: always re-fetches, never consumes a hand-off snapshot. */
+  const reload = (): Promise<void> => runReload(false);
+
+  onMounted(() => maybeReload(true));
   // KeepAlive 页面重新激活时复用缓存；过期则后台刷新（保留旧内容）。
   onActivated(maybeReload);
 
