@@ -5,21 +5,22 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 03 |
-> | 文档版本 | v1.1.0 |
+> | 文档版本 | v1.1.1 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-02 |
+> | 最后更新 | 2026-12-03 |
 > | 对应功能/内容 | `libmetasec_ml.so` / `sdk-app-config.encoded` 的来源、获取链路、哈希校验与部署预置 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-03 | v1.1.1 | 新增与 `references/05` 红果 APK 静态解析说明书的交叉引用；记录 74732 版本中 `libmetasec_ml.so` 哈希仍与锁定值一致 |
 > | 2026-12-02 | v1.1.0 | 新增稳定自动下载：`sdk_assets_online.py` 从 zlink 落地页动态解析 APK 地址，按标准 zip 条目提取材料并 hash 校验；实测从零下载 4.5s、解码返回 5 档清晰度 |
 > | 2026-12-02 | v1.0.2 | Docker 预置改为直接 `docker cp` 进 `hongguo-data` 卷，去掉 `sdk-assets/` 挂载与 entrypoint |
 > | 2026-12-02 | v1.0.1 | 核实 README 的 APK 入口指向 TV 版项目；验证桌面端 AppImage、源码 ZIP、TV APK 均不含所需材料，补充到 §2 |
 > | 2026-12-02 | v1.0.0 | 初版：梳理原项目与本项目材料链路，记录官方 APK 地址 404 与 `sdk-assets/` 预置方案 |
 >
-> **关联文档**：[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md) · [Docker 部署与 Compose 管理](./02-Docker部署与compose管理.md) · [本地开发与运行](./01-本地开发与运行.md) · [总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
+> **关联文档**：[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md) · [Docker 部署与 Compose 管理](./02-Docker部署与compose管理.md) · [本地开发与运行](./01-本地开发与运行.md) · [总体架构与模块划分](../architecture/01-总体架构与模块划分.md) · [红果 APK 功能说明书（静态解析）](../references/05-红果APK功能说明书.md)
 
 ## 1. 背景
 
