@@ -1,5 +1,5 @@
 import type { DataSourceRegistry } from '@hongguo/schema';
-import { parseSeasonTitle, type DramaDetail } from '@hongguo/core';
+import { groupRelatedSeries, type DramaDetail, type SeriesCandidate } from '@hongguo/core';
 import { pinia } from '../stores/pinia';
 import { useCatalogStore } from '../stores/catalog';
 import { useSearchStore } from '../stores/search';
@@ -98,36 +98,28 @@ export const dataSources: DataSourceRegistry = {
     // The sequel store is global; only show results for the drama currently on
     // screen, otherwise results from a previously searched drama leak in.
     const matches = Boolean(currentSeriesId) && store.seriesId === currentSeriesId;
+    const toCard = (item: SeriesCandidate) => ({
+      seriesId: item.seriesId,
+      title: item.title,
+      cover: item.cover,
+      source: item.source,
+    });
+    const groups = matches
+      ? groupRelatedSeries(
+          { seriesId: store.seriesId, title: store.seriesTitle },
+          store.result?.candidates ?? [],
+        )
+      : { related: [] as SeriesCandidate[], sameSeries: [] as SeriesCandidate[] };
     return {
       loading: matches && store.loading,
       error: matches ? store.error : null,
       partial: matches && (store.result?.partial ?? false),
       forSeries: matches ? store.seriesId : '',
       searched: matches,
-      items: !matches ? [] : (store.result?.results ?? []).map((item) => ({
-        seriesId: item.seriesId,
-        title: item.title,
-        cover: item.cover,
-        source: item.source,
-      })),
-      sameSeries: (() => {
-        if (!matches) return [];
-        const base = parseSeasonTitle(store.seriesTitle).base;
-        if (!base) return [];
-        return (store.result?.candidates ?? [])
-          .filter(
-            (item) =>
-              item.seriesId !== store.seriesId &&
-              parseSeasonTitle(item.title).base === base,
-          )
-          .slice(0, 12)
-          .map((item) => ({
-            seriesId: item.seriesId,
-            title: item.title,
-            cover: item.cover,
-            source: item.source,
-          }));
-      })(),
+      // Kept for compatibility; the page now renders related/sameSeries groups.
+      items: !matches ? [] : (store.result?.results ?? []).map(toCard),
+      related: groups.related.map(toCard),
+      sameSeries: groups.sameSeries.map(toCard),
     };
   },
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.17.0] - 2026-12-04
+
+### Added
+
+- 详情页「相关视频」按「续集 / 前作 → 同系列」两组展示：core 新增 `groupRelatedSeries()`，`detail.sequels` 输出 `related`/`sameSeries`，schema 按钮与结果区改为「相关视频」，两组可同时渲染且各最多 12 条。
+
 ## [0.16.0] - 2026-12-03
 
 ### Added

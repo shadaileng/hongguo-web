@@ -122,6 +122,49 @@ export function filterSequels<T extends SeriesCandidate>(
     .slice(0, 10);
 }
 
+/**
+ * Splits same-title candidates into adjacent sequels/prequels and the rest of
+ * the series. Uses title season parsing (no author data is available upstream).
+ */
+export function groupRelatedSeries<T extends SeriesCandidate>(
+  current: Pick<SeriesCandidate, 'seriesId' | 'title'>,
+  candidates: readonly T[],
+  limit = 12,
+): { related: T[]; sameSeries: T[] } {
+  const base = parseSeasonTitle(current.title);
+  const source = sourceOfSeriesId(current.seriesId);
+  const seen = new Set<string>([String(current.seriesId)]);
+  const related: T[] = [];
+  const sameSeries: T[] = [];
+  for (const item of candidates) {
+    const id = String(item?.seriesId ?? '');
+    if (!id || seen.has(id)) continue;
+    const next = parseSeasonTitle(item.title);
+    if (!source || !next.base || next.base !== base.base || next.invalid) continue;
+    if (sourceOfSeriesId(id) !== source) continue;
+    seen.add(id);
+    if (base.explicit && next.explicit && Math.abs(next.season - base.season) === 1) {
+      related.push(item);
+    } else {
+      sameSeries.push(item);
+    }
+  }
+  // Sequel (+1) before prequel (-1), each ordered by season ascending.
+  related.sort((a, b) => {
+    const deltaA = parseSeasonTitle(a.title).season - base.season;
+    const deltaB = parseSeasonTitle(b.title).season - base.season;
+    return deltaB - deltaA;
+  });
+  // Explicit seasons first, then by season number; ties keep candidate order.
+  sameSeries.sort((a, b) => {
+    const sa = parseSeasonTitle(a.title);
+    const sb = parseSeasonTitle(b.title);
+    if (sa.explicit !== sb.explicit) return sa.explicit ? -1 : 1;
+    return sa.season - sb.season;
+  });
+  return { related: related.slice(0, limit), sameSeries: sameSeries.slice(0, limit) };
+}
+
 export function toSeriesCandidate(item: DramaSummary): SeriesCandidate {
   return {
     seriesId: item.seriesId,

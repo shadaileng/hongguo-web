@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   filterSequels,
+  groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,
@@ -110,6 +111,33 @@ test('searchSeries supplements the next season and ranks results', async () => {
     ['7700000000000001', '7700000000000002', '7700000000000003', '7700000000000004'],
   );
   assert.equal(result.partial, false);
+});
+
+test('groupRelatedSeries splits adjacent seasons from the rest of the series', () => {
+  const groups = groupRelatedSeries(
+    { seriesId: '3', title: '全球死考三季' },
+    [
+      candidate('5', '全球死考第五季'),
+      candidate('2', '全球死考第二季'),
+      candidate('4', '全球死考第四季'),
+      candidate('1', '全球死考'),
+      candidate('9', '其他剧'),
+      candidate('4', '全球死考第四季'),
+      { seriesId: 'dramabox:4', title: '全球死考第四季', cover: '', source: 'dramabox' },
+    ],
+  );
+  // Sequel before prequel; duplicates, other titles and other sources are dropped.
+  assert.deepEqual(groups.related.map((item) => item.seriesId), ['4', '2']);
+  assert.deepEqual(groups.sameSeries.map((item) => item.seriesId), ['5', '1']);
+});
+
+test('groupRelatedSeries treats titles without an explicit season as same-series only', () => {
+  const groups = groupRelatedSeries(
+    { seriesId: '1', title: '全球死考' },
+    [candidate('2', '全球死考第二季'), candidate('3', '全球死考'), candidate('4', '其他剧')],
+  );
+  assert.deepEqual(groups.related, []);
+  assert.deepEqual(groups.sameSeries.map((item) => item.seriesId), ['2', '3']);
 });
 
 test('findSequels keeps local candidates when search fails', async () => {

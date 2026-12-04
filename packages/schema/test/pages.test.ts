@@ -40,6 +40,26 @@ test('detail page binds sequels data source to the current route series', () => 
   assert.deepEqual(spec.params, { seriesId: '{$route.params.id}' });
 });
 
+test('detail page groups related videos into sequels/prequels then same series', () => {
+  const detail = pageSchemas.find((page) => page.id === 'detail');
+  assert.ok(detail, 'detail page exists');
+
+  const button = findButton(detail.layout.children as SchemaNode[], '相关视频');
+  assert.ok(button, '相关视频 button exists');
+  assert.equal((button.on?.click as { type: string } | undefined)?.type, 'find-sequels');
+
+  const section = (detail.layout.children as SchemaNode[]).find(
+    (node) => node.type === 'section' && node.props?.title === '相关视频',
+  );
+  assert.ok(section, '相关视频 section exists');
+  const grids = (section.children as SchemaNode[]).filter((node) => node.type === 'grid');
+  assert.equal(grids.length, 2, 'two grids: related first, sameSeries second');
+  assert.deepEqual(
+    grids.map((grid) => ((grid.children as SchemaNode[])[0]?.repeat as { over: string }).over),
+    ['$data.sequels.related', '$data.sequels.sameSeries'],
+  );
+});
+
 test('detail page hands its detail snapshot to the play page', () => {
   const detail = pageSchemas.find((page) => page.id === 'detail');
   assert.ok(detail, 'detail page exists');

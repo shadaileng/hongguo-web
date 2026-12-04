@@ -12,6 +12,7 @@ import { buildCatalogUrl, parseCatalogByKind, parseCatalogPage, parseRankingPage
 import { findAppVid, mergeEpisodeList, parseEpisodeListHtml } from './providers/episodes.js';
 import {
   filterSequels,
+  groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,
@@ -63,6 +64,7 @@ export type { ExternalProvider, ExternalRequest } from './providers/external.js'
 export { findAppVid, mergeEpisodeList, parseEpisodeListHtml };
 export {
   filterSequels,
+  groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,

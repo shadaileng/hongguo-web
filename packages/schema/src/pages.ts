@@ -465,7 +465,7 @@ export const detailPage: PageSchema = {
                   },
                   {
                     type: 'button',
-                    props: { label: '找续作', variant: 'secondary' },
+                    props: { label: '相关视频', variant: 'secondary' },
                     on: {
                       click: {
                         type: 'find-sequels',
@@ -507,12 +507,12 @@ export const detailPage: PageSchema = {
       },
       {
         type: 'section',
-        props: { title: '相关续作', description: '点击「找续作」后展示同系列更高季数。' },
+        props: { title: '相关视频', description: '点击「相关视频」后展示续集/前作与同系列作品。' },
         when: { path: 'data.sequels.searched', op: 'truthy' },
         children: [
           {
             type: 'text',
-            props: { text: '正在查找续作…', tone: 'muted' },
+            props: { text: '正在查找相关视频…', tone: 'muted' },
             when: { path: 'data.sequels.loading', op: 'truthy' },
           },
           {
@@ -522,30 +522,49 @@ export const detailPage: PageSchema = {
           },
           {
             type: 'text',
-            props: { text: '未找到同系列的后续季。', tone: 'muted' },
+            props: { text: '未找到相关视频。', tone: 'muted' },
             when: [
               { path: 'data.sequels.loading', op: 'falsy' },
               { path: 'data.sequels.error', op: 'empty' },
-              { path: 'data.sequels.items', op: 'empty' },
+              { path: 'data.sequels.related', op: 'empty' },
+              { path: 'data.sequels.sameSeries', op: 'empty' },
             ],
           },
           {
             type: 'text',
-            props: { text: '同系列其他季：', tone: 'muted' },
+            props: { text: '续集 / 前作：', tone: 'muted' },
             when: [
               { path: 'data.sequels.loading', op: 'falsy' },
               { path: 'data.sequels.error', op: 'empty' },
-              { path: 'data.sequels.items', op: 'empty' },
+              { path: 'data.sequels.related', op: 'notEmpty' },
+            ],
+          },
+          {
+            type: 'grid',
+            props: { variant: 'poster' },
+            when: { path: 'data.sequels.related', op: 'notEmpty' },
+            children: [
+              {
+                type: 'drama-card',
+                repeat: { over: '$data.sequels.related', as: 'item' },
+                props: { item: '$item' },
+                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
+              },
+            ],
+          },
+          {
+            type: 'text',
+            props: { text: '同系列：', tone: 'muted' },
+            when: [
+              { path: 'data.sequels.loading', op: 'falsy' },
+              { path: 'data.sequels.error', op: 'empty' },
               { path: 'data.sequels.sameSeries', op: 'notEmpty' },
             ],
           },
           {
             type: 'grid',
             props: { variant: 'poster' },
-            when: [
-              { path: 'data.sequels.items', op: 'empty' },
-              { path: 'data.sequels.sameSeries', op: 'notEmpty' },
-            ],
+            when: { path: 'data.sequels.sameSeries', op: 'notEmpty' },
             children: [
               {
                 type: 'drama-card',
@@ -562,19 +581,6 @@ export const detailPage: PageSchema = {
               tone: 'muted',
             },
             when: { path: 'data.sequels.partial', op: 'truthy' },
-          },
-          {
-            type: 'grid',
-            props: { variant: 'poster' },
-            when: { path: 'data.sequels.items', op: 'notEmpty' },
-            children: [
-              {
-                type: 'drama-card',
-                repeat: { over: '$data.sequels.items', as: 'item' },
-                props: { item: '$item' },
-                on: { open: { type: 'navigate', to: '/detail/{$item.seriesId}' } },
-              },
-            ],
           },
         ],
       },
