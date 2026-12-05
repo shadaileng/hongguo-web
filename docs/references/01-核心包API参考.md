@@ -5,15 +5,19 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.15 |
+> | 文档版本 | v1.0.19 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-02 |
+> | 最后更新 | 2026-12-05 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-05 | v1.0.19 | §3/§10 补充 `listSeriesPlan()` 与 `GET /api/series/plan/:seriesId`：官方系列季列表 |
+> | 2026-12-05 | v1.0.18 | §3 补充 `seriesBaseMatches()`：同系列标题允许省略副标题（前缀变体），修复短标题续集被漏掉 |
+> | 2026-12-05 | v1.0.17 | §3 补充 `seriesStatusBadge()`：`series_status > 1` 映射为「预约」徽章，`1` / `0` / 未知值不显示 |
+> | 2026-12-05 | v1.0.16 | §3/§10 补充官方同系列字段查询：`fetchSeriesFields()`、`POST /api/series/related` 与 `SeriesFields*` 类型 |
 > | 2026-12-02 | v1.0.15 | §5/§6 补充 `Logger` 级别与时间戳选项（`LogLevel`、`LOG_LEVELS`、`ConsoleLoggerOptions`、`parseLogLevel`）；BFF 新增 `LOG_LEVEL` 环境变量 |
 > | 2026-11-29 | v1.0.14 | §12.3 补充 App 签名搜索兜底 |
 > | 2026-11-29 | v1.0.13 | 新增续作接口与 `DramaDetail.social` / `seasonGroupId` / `recommendations` |
@@ -82,10 +86,19 @@ interface HongguoApi {
   search(keyword: string, query?: SearchQuery): Promise<SearchResult>;
   getDetail(seriesId: string, query?: DetailQuery): Promise<DramaDetail>;
   getPlaySource(query: PlayQuery): Promise<PlaySource>;
+  // Optional capabilities: present on the signed BFF / BffClient.
+  fetchSeriesFields?(query: SeriesFieldsQuery): Promise<SeriesFieldsResult>;
+  listSeriesPlan?(seriesId: string): Promise<SeriesFieldsResult>;
 }
 ```
 
 `HongguoService` 与 `BffClient` 都实现该接口，因此 UI 可以无感切换两种线路。
+
+`SeriesFieldsQuery` 为 `{ seriesId, candidateIds }`；`SeriesFieldsResult` 为 `{ success, items, partial, error? }`，其中 `SeriesFieldsEntry` 包含 `seriesId` 与可选的 `title`（官方 `series_title`）、`cover`、`episodeCount`、`seriesStatus`。`applySeriesFields()` 只把这些值写入候选的 `displayTitle` / `displayCover` / `episodeCount` / `seriesStatus`，分组仍用搜索标题 `title`。
+
+`seriesStatusBadge(status?: number | null): string | null` 把官方状态映射为卡片徽章：`1`（已验证的已上线）返回 `null`，大于 `1` 的未上线状态返回 `'预约'`，`0` / 未知值返回 `null`。Web 的 `DramaCard` 通过 `badge` 字段在封面右上角渲染；预约态精确枚举拿到真实样本后可只改此函数。
+
+`seriesBaseMatches(a: string, b: string): boolean` 判断两个归一化标题是否属于同一系列：完全相等，或互为前缀且较短者不少于 4 个字符（如 `减肥系男神` 与 `减肥系男神减一斤一份惊喜第三季`）。`filterSequels()` 与 `groupRelatedSeries()` 均使用它，避免省略副标题的季被漏掉。
 
 ## 4. `HongguoService`
 
@@ -472,6 +485,8 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | `getPlaySource` | `GET /api/play?vid&seriesId&refresh` |
 | `searchSeries` | `GET /api/series/search?q&afterSeason&refresh` |
 | `findSequels` | `GET /api/series/sequels/:seriesId?title&refresh` |
+| `fetchSeriesFields` | `POST /api/series/related`（body: `{ seriesId, candidateIds }`） |
+| `listSeriesPlan` | `GET /api/series/plan/:seriesId` |
 
 `refresh` 取值为 `1` 或省略。非 2xx 响应会被转换为带 `kind` 的 `HongguoError`，`retryable` 在 `5xx` 或 `429` 时为 `true`。
 

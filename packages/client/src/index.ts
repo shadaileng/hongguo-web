@@ -14,6 +14,8 @@ import type {
   SearchQuery,
   SearchResult,
   SeriesCandidate,
+  SeriesFieldsQuery,
+  SeriesFieldsResult,
   SeriesSearchResult,
 } from '@hongguo/core';
 
@@ -115,6 +117,20 @@ export class BffClient implements HongguoApi {
     );
   }
 
+  fetchSeriesFields(query: SeriesFieldsQuery): Promise<SeriesFieldsResult> {
+    return this.request<SeriesFieldsResult>('/api/series/related', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seriesId: query.seriesId, candidateIds: query.candidateIds }),
+    });
+  }
+
+  listSeriesPlan(seriesId: string): Promise<SeriesFieldsResult> {
+    return this.request<SeriesFieldsResult>(
+      `/api/series/plan/${encodeURIComponent(seriesId)}`,
+    );
+  }
+
   getPlaySource(query: PlayQuery): Promise<PlaySource> {
     return this.request<PlaySource>(
       `/api/play${queryString({
@@ -127,13 +143,14 @@ export class BffClient implements HongguoApi {
     );
   }
 
-  private async request<T>(path: string): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-        headers: { Accept: 'application/json' },
+        ...init,
+        headers: { Accept: 'application/json', ...(init.headers ?? {}) },
         signal: controller.signal,
       });
     } catch (error) {
@@ -190,4 +207,6 @@ export type {
   PlaySource,
   SearchQuery,
   SearchResult,
+  SeriesFieldsQuery,
+  SeriesFieldsResult,
 };

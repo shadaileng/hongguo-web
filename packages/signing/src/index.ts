@@ -59,6 +59,23 @@ export type {
   SignedEpisodeListClient,
   SignedEpisodeListOptions,
 } from './episodes.js';
+export {
+  buildSeriesFieldsRequest,
+  parseSeriesFieldsResponse,
+  createSignedSeriesFieldsClient,
+  buildSeriesPlanRequest,
+  parseSeriesPlanResponse,
+  createSignedSeriesPlanClient,
+} from './series.js';
+export type {
+  SeriesFieldsRequest,
+  SignedSeriesFieldsEntry,
+  SignedSeriesFieldsClient,
+  SignedSeriesFieldsOptions,
+  SignedSeriesPlanEntry,
+  SignedSeriesPlanClient,
+  SignedSeriesPlanOptions,
+} from './series.js';
 export { avBase64Decode, deriveContentKey, decryptSample } from './content-key.js';
 export { decryptMp4Buffer } from './mp4.js';
 export { normalizeQuality, meetsQuality, selectPlayOption } from './quality.js';

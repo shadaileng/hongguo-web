@@ -5,15 +5,18 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 05 |
-> | 文档版本 | v1.2.0 |
+> | 文档版本 | v1.2.3 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-04 |
+> | 最后更新 | 2026-12-05 |
 > | 对应功能/内容 | 对播放链路下载的 `novelread-74732.apk` 做静态解析，记录功能域、组件面、原生库、全量 HTTP 接口、SDK 材料关联与「系列剧」接口调试结论 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-05 | v1.2.3 | §11.1 补齐 `GET /reading/bookapi/plan/v` 的真实参数：`from=series_short_play_info`，`data` 为数组；已直调成功并接入 Web |
+> | 2026-12-05 | v1.2.2 | §11.1 补充：系列季列表来自 `getCommonPlan`，`book_pack_fields` 只按 ID 补字段；直调 getPlan 在本环境返回 101116 |
+> | 2026-12-05 | v1.2.1 | 补充 `series_status` 在 Web 端的徽章映射：`>1` 显示「预约」，精确枚举仍待真实预约季样本 |
 > | 2026-12-04 | v1.2.0 | 新增「系列剧」tab 真实接口 `book_pack_fields/select_panel_series` 的直调确认、请求体与返回字段 |
 > | 2026-12-03 | v1.1.0 | 新增从 27 个 DEX 静态提取的全量 HTTP 接口清单（1197 条，GET 643 / POST 554） |
 > | 2026-12-03 | v1.0.0 | 初版：基于 craft-anything-cli 的 triage、包解析、应用图、组件与类检索结果，形成 APK 功能说明书 |
@@ -1482,11 +1485,20 @@ POST https://api5-normal-sinfonlineb.fqnovel.com/reading/distribution/book_pack_
 | `episode_cnt` | 季集数，对应选集弹窗「全 N 集」 |
 | `series_title` | 季标题 |
 | `series_cover` | 季封面，URL 带时效签名 |
-| `series_status` | `1` 在本样本中为已上线/可播放；预约态取值待补样本 |
+| `series_status` | `1` 已验证为已上线/可播放；Web 卡片把 `>1` 映射为「预约」徽章（工作规则，精确枚举待真实预约季样本） |
 | `episode_total_cnt` | 不支持，请求会返回 `200001` |
 | `show_episode_abstract_in_select_panel` | 请求可接受，样本响应未返回 |
 
 调试脚本：`/tmp/debug-book-pack.mjs`。完整链路见 [无头抓包定位系列剧接口方案](../plans/19-无头抓包定位系列剧接口方案.md)。
+
+**列表来源补充**：`book_pack_fields` 只补字段，不返回系列成员。系列季列表由 `PlayerPageSerialHelper` 构造 `GetPlanRequest` 经 `getCommonPlanRxJava` 取得，写入 `SaasVideoDetailModel.playerSerialVideoList`。真实接口为：
+
+```text
+GET https://api5-normal.fqnovel.com/reading/bookapi/plan/v
+  ?scene=10&from=series_short_play_info&book_id=<id>&filter_ids=<id>&is_horizontal_screen=false
+```
+
+注意 Kotlin 字段 `source` 的序列化名是 **`from`**；用 `source` 会返回 `101116 SERVICE_ERROR`。响应 `data` 是数组，首元素 `cell_name="系列剧"`，`video_data[]` 含 `series_id` / `title` / `cover` / `episode_cnt` / `disable_play`。详见方案 19 §6.9。
 
 ## 12. 结论
 

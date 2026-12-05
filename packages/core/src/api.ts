@@ -9,6 +9,8 @@ import type {
   SearchQuery,
   SearchResult,
   SeriesCandidate,
+  SeriesFieldsQuery,
+  SeriesFieldsResult,
   SeriesSearchResult,
 } from './types.js';
 
@@ -32,4 +34,8 @@ export interface HongguoApi {
     series: Pick<SeriesCandidate, 'seriesId' | 'title'>,
     options?: { localCandidates?: SeriesCandidate[]; query?: SearchQuery },
   ): Promise<SeriesSearchResult>;
+  /** Optional official series-field lookup; only the signed BFF implements it. */
+  fetchSeriesFields?(query: SeriesFieldsQuery): Promise<SeriesFieldsResult>;
+  /** Official series-season list from `getCommonPlan` (series tab). */
+  listSeriesPlan?(seriesId: string): Promise<SeriesFieldsResult>;
 }

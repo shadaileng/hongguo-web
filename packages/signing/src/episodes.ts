@@ -219,27 +219,37 @@ export function createSignedEpisodeListClient(
     async fetchEpisodeList(seriesId: string, requestOptions?: { signal?: AbortSignal }) {
       const id = String(seriesId ?? '').trim();
       if (!/^\d{1,30}$/.test(id)) throw new Error('INVALID_SERIES_ID');
-      const identity = requestOptions?.signal
-        ? await options.device.get(requestOptions.signal)
-        : await options.device.get();
-      const routes = buildEpisodeListRoutes({ seriesId: id, identity, now: now() });
       let lastError: unknown;
-      for (const route of routes) {
-        try {
-          const payload = await options.requester(
-            route.url,
-            route.init,
-            timeoutMs,
-            requestOptions?.signal,
-          );
-          return parseSignedEpisodeList(payload, id);
-        } catch (error) {
-          lastError = error;
-          const message = error instanceof Error ? error.message : '';
-          // A blocked route is worth trying on the next candidate; a business
-          // refusal or malformed list is authoritative for this request.
-          if (message === 'BUSINESS_REJECTED' || message === 'SERIES_MISMATCH') break;
+      // An anonymous identity can be refused wholesale by the gateway. Mirror
+      // the playback client: rotate once before declaring the series failed.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const identity = requestOptions?.signal
+          ? await options.device.get(requestOptions.signal)
+          : await options.device.get();
+        const routes = buildEpisodeListRoutes({ seriesId: id, identity, now: now() });
+        let refused = false;
+        for (const route of routes) {
+          try {
+            const payload = await options.requester(
+              route.url,
+              route.init,
+              timeoutMs,
+              requestOptions?.signal,
+            );
+            return parseSignedEpisodeList(payload, id);
+          } catch (error) {
+            lastError = error;
+            const message = error instanceof Error ? error.message : '';
+            // A blocked route is worth trying on the next candidate.
+            if (message === 'BUSINESS_REJECTED') {
+              refused = true;
+              break;
+            }
+            if (message === 'SERIES_MISMATCH') break;
+          }
         }
+        if (!refused || attempt === 1) break;
+        options.device.reset();
       }
       throw lastError instanceof Error ? lastError : new Error('EPISODE_LIST_FAILED');
     },

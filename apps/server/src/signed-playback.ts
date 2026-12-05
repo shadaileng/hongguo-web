@@ -6,6 +6,8 @@ import {
   type HongguoApi,
   type PlayQuery,
   type PlaySource,
+  type SeriesFieldsQuery,
+  type SeriesFieldsResult,
 } from '@hongguo/core';
 import {
   createMediaProxy,
@@ -16,6 +18,8 @@ import {
   createSignedPlaybackClient,
   createSignedCatalogClient,
   createSignedSearchClient,
+  createSignedSeriesFieldsClient,
+  createSignedSeriesPlanClient,
   normalizeQuality,
   parseSdkPlayResponse,
   selectPlayOption,
@@ -142,6 +146,8 @@ export function createSignedPlaybackBridge(
   const episodeList = createSignedEpisodeListClient({ device, requester: episodeRequester });
   const searchClient = createSignedSearchClient({ device, requester });
   const catalogClient = createSignedCatalogClient({ requester });
+  const seriesFieldsClient = createSignedSeriesFieldsClient({ device, requester });
+  const seriesPlanClient = createSignedSeriesPlanClient({ device, requester: episodeRequester });
   const warn = options.warn ?? (() => {});
   const debug = options.debug ?? (() => {});
   const playCache = new Map<string, CachedPlaySource>();
@@ -196,6 +202,60 @@ export function createSignedPlaybackBridge(
         findSequels: base.findSequels
           ? (series, options) => base.findSequels!(series, options)
           : undefined,
+        async fetchSeriesFields(query: SeriesFieldsQuery): Promise<SeriesFieldsResult> {
+          const ids = [query.seriesId, ...(query.candidateIds ?? [])]
+            .map((id) => String(id ?? '').trim())
+            .filter((id) => /^\d{1,30}$/.test(id));
+          const unique = [...new Set(ids)].slice(0, 20);
+          if (!unique.length) {
+            return { success: false, items: [], partial: false, error: '无有效剧集 ID' };
+          }
+          try {
+            const entries = await seriesFieldsClient.fetchSeriesFields(unique);
+            return {
+              success: true,
+              items: entries,
+              partial: entries.length < unique.length,
+              ...(entries.length < unique.length ? { error: '部分剧集字段缺失' } : {}),
+            };
+          } catch (error) {
+            // A signed-route failure must degrade to search results, never 5xx.
+            warn(`官方同系列字段查询不可用: ${safeErrorCode(error)}`);
+            return {
+              success: false,
+              items: [],
+              partial: true,
+              error: '官方同系列字段查询不可用',
+            };
+          }
+        },
+        async listSeriesPlan(seriesId: string): Promise<SeriesFieldsResult> {
+          const id = String(seriesId ?? '').trim();
+          if (!/^\d{1,30}$/.test(id)) {
+            return { success: false, items: [], partial: false, error: '无有效剧集 ID' };
+          }
+          try {
+            const entries = await seriesPlanClient.listSeriesPlan(id);
+            return {
+              success: true,
+              items: entries.map((entry) => ({
+                seriesId: entry.seriesId,
+                title: entry.title,
+                cover: entry.cover,
+                episodeCount: entry.episodeCount,
+              })),
+              partial: false,
+            };
+          } catch (error) {
+            warn(`官方系列剧列表不可用: ${safeErrorCode(error)}`);
+            return {
+              success: false,
+              items: [],
+              partial: true,
+              error: '官方系列剧列表不可用',
+            };
+          }
+        },
         async getPlaySource(query) {
           const rid = `play-${nextPlayRequestId++}`;
           const vid = safeId(query.vid);

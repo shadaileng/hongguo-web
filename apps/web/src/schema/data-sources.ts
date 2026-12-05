@@ -1,5 +1,11 @@
 import type { DataSourceRegistry } from '@hongguo/schema';
-import { groupRelatedSeries, type DramaDetail, type SeriesCandidate } from '@hongguo/core';
+import {
+  buildRelatedGroups,
+  seriesFieldsToCandidates,
+  seriesStatusBadge,
+  type DramaDetail,
+  type SeriesCandidate,
+} from '@hongguo/core';
 import { pinia } from '../stores/pinia';
 import { useCatalogStore } from '../stores/catalog';
 import { useSearchStore } from '../stores/search';
@@ -98,22 +104,41 @@ export const dataSources: DataSourceRegistry = {
     // The sequel store is global; only show results for the drama currently on
     // screen, otherwise results from a previously searched drama leak in.
     const matches = Boolean(currentSeriesId) && store.seriesId === currentSeriesId;
-    const toCard = (item: SeriesCandidate) => ({
-      seriesId: item.seriesId,
-      title: item.title,
-      cover: item.cover,
-      source: item.source,
-    });
+    const plan = matches ? store.plan : null;
+    const usePlan = Boolean(plan?.success && plan.items.length);
+    const toCard = (item: SeriesCandidate) => {
+      // Official plan entries with 0 episodes are not yet released seasons.
+      const badge =
+        seriesStatusBadge(item.seriesStatus) ?? (item.episodeCount === 0 ? '预约' : null);
+      return {
+        seriesId: item.seriesId,
+        // Official fields are display-only; grouping still uses the search title.
+        title: item.displayTitle ?? item.title,
+        cover: item.displayCover ?? item.cover,
+        source: item.source,
+        ...(item.episodeCount !== undefined ? { episodeCount: item.episodeCount } : {}),
+        ...(badge ? { badge } : {}),
+      };
+    };
+    const candidates = usePlan
+      ? seriesFieldsToCandidates(plan!.items)
+      : store.result?.candidates ?? [];
     const groups = matches
-      ? groupRelatedSeries(
+      ? buildRelatedGroups(
           { seriesId: store.seriesId, title: store.seriesTitle },
-          store.result?.candidates ?? [],
+          candidates,
+          usePlan ? null : store.fields,
         )
-      : { related: [] as SeriesCandidate[], sameSeries: [] as SeriesCandidate[] };
+      : {
+          related: [] as SeriesCandidate[],
+          sameSeries: [] as SeriesCandidate[],
+          partial: false,
+        };
+    const planPartial = Boolean(plan) && (!plan!.success || plan!.partial);
     return {
       loading: matches && store.loading,
       error: matches ? store.error : null,
-      partial: matches && (store.result?.partial ?? false),
+      partial: matches && ((store.result?.partial ?? false) || groups.partial || planPartial),
       forSeries: matches ? store.seriesId : '',
       searched: matches,
       // Kept for compatibility; the page now renders related/sameSeries groups.

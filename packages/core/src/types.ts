@@ -77,9 +77,20 @@ export type SourceId = 'hongguo' | ExternalSourceId;
 
 export interface SeriesCandidate {
   seriesId: string;
+  /** Search title; kept as the grouping key even when official fields arrive. */
   title: string;
   cover: string;
   source: SourceId | string;
+  /** Official display title from `book_pack_fields`, when available. */
+  displayTitle?: string;
+  /** Official cover from `book_pack_fields`, when available. */
+  displayCover?: string;
+  /** Official episode count from `book_pack_fields`, when available. */
+  episodeCount?: number;
+  /** Upstream status; only the verified value `1` is currently interpreted. */
+  seriesStatus?: number | null;
+  /** Candidate came from the official `系列剧` season list (all are sequels/prequels). */
+  fromSeriesPlan?: boolean;
 }
 
 export interface SeriesSearchResult {
@@ -87,6 +98,27 @@ export interface SeriesSearchResult {
   keyword: string;
   results: SeriesCandidate[];
   candidates: SeriesCandidate[];
+  partial: boolean;
+  error?: string;
+}
+
+/** Batch query for official series fields (signed App route only). */
+export interface SeriesFieldsQuery {
+  seriesId: string;
+  candidateIds: string[];
+}
+
+export interface SeriesFieldsEntry {
+  seriesId: string;
+  title?: string;
+  cover?: string;
+  episodeCount?: number;
+  seriesStatus?: number | null;
+}
+
+export interface SeriesFieldsResult {
+  success: boolean;
+  items: SeriesFieldsEntry[];
   partial: boolean;
   error?: string;
 }

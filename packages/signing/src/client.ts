@@ -18,6 +18,7 @@ const MODEL_APIS = [
   'https://api5-normal-sinfonlinec.fqnovel.com/novel/player/video_model/v1/',
 ];
 const ALLOWED_API_HOSTS = new Set([
+  'api5-normal.fqnovel.com',
   'api5-normal-sinfonlineb.fqnovel.com',
   'api5-normal-sinfonlinea.fqnovel.com',
   'api5-normal-sinfonlinec.fqnovel.com',

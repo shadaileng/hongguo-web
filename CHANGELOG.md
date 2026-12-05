@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.18.0] - 2026-12-05
+
+### Added
+
+- 详情页「相关视频」接入官方「系列剧」数据：`getPlan` 提供权威季列表，`book_pack_fields` 按 ID 补标题/封面/集数/状态；官方三季全部归入「续集 / 前作」，同系列留给同小说不同短剧，失败降级搜索候选。
+- 预约季徽章：`seriesStatusBadge()` 与 `DramaCard.badge`，官方列表 `episode_cnt=0` 的季显示「预约」。
+- BFF 新增 `POST /api/series/related` 与 `GET /api/series/plan/:seriesId`；core/client 新增 `fetchSeriesFields()` / `listSeriesPlan()`。
+
+### Fixed
+
+- 分集列表签名请求遇到业务拒绝时轮换匿名设备并重试一次，修复进程身份被拒导致所有剧回退公开 5 集。
+- Web `getApi()` 包装层漏绑 `fetchSeriesFields` / `listSeriesPlan`，官方数据此前未真正到达前端。
+- 同系列分组兼容省略副标题的季标题（如「减肥系男神第四季」），不再漏掉短标题续集。
+
 ## [0.17.0] - 2026-12-04
 
 ### Added

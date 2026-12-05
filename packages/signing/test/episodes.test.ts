@@ -155,6 +155,64 @@ test('signed episode client rejects invalid ids and reports a final failure', as
   await assert.rejects(() => client.fetchEpisodeList(SERIES), /EMPTY_RESPONSE/);
 });
 
+test('signed episode client rotates the anonymous identity once on business rejection', async () => {
+  const rotated: PlaybackIdentity = {
+    ...identity,
+    device_id: '3234567890123456789',
+    iid: '4234567890123456789',
+  };
+  let generation = 0;
+  const calls: string[] = [];
+  const rotatingDevice: PlaybackDevice = {
+    async get() {
+      return generation === 0 ? identity : rotated;
+    },
+    async register() {
+      return generation === 0 ? identity : rotated;
+    },
+    reset() {
+      generation += 1;
+    },
+  };
+  const client = createSignedEpisodeListClient({
+    device: rotatingDevice,
+    now: () => 1_700_000_000_000,
+    async requester(url: string, _init: SignedHttpInit) {
+      calls.push(new URL(url).pathname);
+      if (generation === 0) throw new Error('BUSINESS_REJECTED');
+      return payload();
+    },
+  });
+
+  const list = await client.fetchEpisodeList(SERIES);
+
+  assert.equal(list.episodes.length, 3);
+  assert.equal(generation, 1);
+  assert.deepEqual(calls, [
+    '/novel/player/video_detail/v1/',
+    '/novel/player/video_detail/v1/',
+  ]);
+});
+
+test('signed episode client stops after a single identity rotation', async () => {
+  let resets = 0;
+  const device: PlaybackDevice = {
+    ...fakeDevice(),
+    reset() {
+      resets += 1;
+    },
+  };
+  const client = createSignedEpisodeListClient({
+    device,
+    requester: async () => {
+      throw new Error('BUSINESS_REJECTED');
+    },
+  });
+
+  await assert.rejects(() => client.fetchEpisodeList(SERIES), /BUSINESS_REJECTED/);
+  assert.equal(resets, 1);
+});
+
 test('preserveLargeIntegers keeps 19-digit series ids and vids exact', () => {
   const raw =
     '{"series_id":7711182077240036377,"vid":7700000000000000001,' +

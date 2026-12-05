@@ -17,7 +17,7 @@ let cached: CachedClient | null = null;
  * requests. Doing this here (instead of per store) also covers search
  * suggestions and background jobs that call `getApi()` directly.
  *
- * Implemented as a plain object (not a Proxy) that explicitly binds the 8
+ * Implemented as a plain object (not a Proxy) that explicitly binds the 10
  * known `HongguoApi` methods. A `Proxy` adds 2–5 µs per call via
  * `Reflect.get` + trampoline; a flat object is a plain property access.
  */
@@ -50,6 +50,8 @@ function trackRequests(api: HongguoApi): HongguoApi {
     suggest: wrap(api.suggest),
     searchSeries: wrap(api.searchSeries),
     findSequels: wrap(api.findSequels),
+    fetchSeriesFields: wrap(api.fetchSeriesFields),
+    listSeriesPlan: wrap(api.listSeriesPlan),
     getPlaySource: wrap(api.getPlaySource),
   } as HongguoApi;
 }

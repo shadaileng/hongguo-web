@@ -11,11 +11,16 @@ import * as ports from './ports.js';
 import { buildCatalogUrl, parseCatalogByKind, parseCatalogPage, parseRankingPage } from './providers/catalog.js';
 import { findAppVid, mergeEpisodeList, parseEpisodeListHtml } from './providers/episodes.js';
 import {
+  applySeriesFields,
+  buildRelatedGroups,
   filterSequels,
   groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,
+  seriesBaseMatches,
+  seriesFieldsToCandidates,
+  seriesStatusBadge,
   sourceOfSeriesId,
   toSeriesCandidate,
 } from './providers/series.js';
@@ -63,11 +68,16 @@ export { getExternalSource, externalSourceOf, listExternalSources } from './prov
 export type { ExternalProvider, ExternalRequest } from './providers/external.js';
 export { findAppVid, mergeEpisodeList, parseEpisodeListHtml };
 export {
+  applySeriesFields,
+  buildRelatedGroups,
   filterSequels,
   groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,
+  seriesBaseMatches,
+  seriesFieldsToCandidates,
+  seriesStatusBadge,
   sourceOfSeriesId,
   toSeriesCandidate,
 };

@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  applySeriesFields,
+  buildRelatedGroups,
   filterSequels,
   groupRelatedSeries,
   nextSeasonQueries,
   parseSeasonTitle,
   rankUniqueSeries,
+  seriesBaseMatches,
+  seriesFieldsToCandidates,
+  seriesStatusBadge,
   sourceOfSeriesId,
   type SeriesCandidate,
+  type SeriesFieldsEntry,
 } from '../src/providers/series.js';
 
 function candidate(seriesId: string, title: string): SeriesCandidate {
@@ -126,9 +132,9 @@ test('groupRelatedSeries splits adjacent seasons from the rest of the series', (
       { seriesId: 'dramabox:4', title: '全球死考第四季', cover: '', source: 'dramabox' },
     ],
   );
-  // Sequel before prequel; duplicates, other titles and other sources are dropped.
-  assert.deepEqual(groups.related.map((item) => item.seriesId), ['4', '2']);
-  assert.deepEqual(groups.sameSeries.map((item) => item.seriesId), ['5', '1']);
+  // All distinguishable seasons are sequels/prequels; untitled base stays same-series.
+  assert.deepEqual(groups.related.map((item) => item.seriesId), ['5', '4', '2']);
+  assert.deepEqual(groups.sameSeries.map((item) => item.seriesId), ['1']);
 });
 
 test('groupRelatedSeries treats titles without an explicit season as same-series only', () => {
@@ -155,4 +161,134 @@ test('findSequels keeps local candidates when search fails', async () => {
   assert.equal(result.success, true);
   assert.equal(result.partial, true);
   assert.deepEqual(result.results.map((item) => item.seriesId), ['101']);
+});
+
+test('applySeriesFields overlays official fields without changing the grouping title', () => {
+  const candidates = [
+    candidate('7711182077240036377', '全球死考四季'),
+    candidate('7712425747163384857', '全球死考二季'),
+  ];
+  const fields: SeriesFieldsEntry[] = [
+    {
+      seriesId: '7711182077240036377',
+      title: '全球死考4',
+      cover: 'https://p3-reading-sign.fqnovelpic.com/official.jpg',
+      episodeCount: 112,
+      seriesStatus: 1,
+    },
+  ];
+
+  const merged = applySeriesFields(candidates, fields);
+
+  assert.equal(merged[0]?.seriesId, '7711182077240036377');
+  assert.equal(merged[0]?.title, '全球死考四季');
+  assert.equal(merged[0]?.displayTitle, '全球死考4');
+  assert.equal(merged[0]?.displayCover, 'https://p3-reading-sign.fqnovelpic.com/official.jpg');
+  assert.equal(merged[0]?.episodeCount, 112);
+  assert.equal(merged[0]?.seriesStatus, 1);
+  assert.equal(merged[1]?.displayTitle, undefined);
+  assert.equal(merged[1]?.episodeCount, undefined);
+});
+
+test('buildRelatedGroups keeps search grouping when official fields fail and marks partial', () => {
+  const current = { seriesId: '3', title: '全球死考三季' };
+  const candidates = [candidate('2', '全球死考二季'), candidate('4', '全球死考四季')];
+  const fallback = buildRelatedGroups(current, candidates, {
+    success: false,
+    items: [],
+    partial: true,
+    error: 'SIGNED_FAILED',
+  });
+
+  assert.deepEqual(fallback.related.map((item) => item.seriesId), ['4', '2']);
+  assert.deepEqual(fallback.sameSeries, []);
+  assert.equal(fallback.partial, true);
+
+  const success = buildRelatedGroups(current, candidates, {
+    success: true,
+    items: [{ seriesId: '4', title: '全球死考4', episodeCount: 88 }],
+    partial: false,
+  });
+  assert.deepEqual(success.related.map((item) => item.seriesId), ['4', '2']);
+  assert.equal(success.related[0]?.displayTitle, '全球死考4');
+  assert.equal(success.related[0]?.episodeCount, 88);
+  assert.equal(success.partial, false);
+
+  const noLookup = buildRelatedGroups(current, candidates);
+  assert.equal(noLookup.partial, false);
+  assert.equal(noLookup.related[0]?.displayTitle, undefined);
+});
+
+test('seriesFieldsToCandidates keeps official titles, counts and deduplicates ids', () => {
+  const candidates = seriesFieldsToCandidates([
+    { seriesId: '7706825646403488793', title: '减肥系男神，减一斤一份惊喜', episodeCount: 134, seriesStatus: 1 },
+    { seriesId: '7709139082772761624', title: '减肥系男神，减一斤一份惊喜第二季', episodeCount: 139 },
+    { seriesId: '7713963444155714585', title: '减肥系男神，减一斤一份惊喜第四季', episodeCount: 0 },
+    { seriesId: '7709139082772761624', title: '重复项' },
+  ]);
+
+  assert.deepEqual(candidates.map((item) => item.seriesId), [
+    '7706825646403488793',
+    '7709139082772761624',
+    '7713963444155714585',
+  ]);
+  assert.equal(candidates[2]?.title, '减肥系男神，减一斤一份惊喜第四季');
+  assert.equal(candidates[2]?.episodeCount, 0);
+  assert.equal(candidates[1]?.source, 'hongguo');
+  assert.equal(candidates.every((item) => item.fromSeriesPlan === true), true);
+});
+
+test('official series plan seasons all go to related even without a season marker', () => {
+  const candidates = seriesFieldsToCandidates([
+    { seriesId: '7706825646403488793', title: '减肥系男神，减一斤一份惊喜', episodeCount: 134 },
+    { seriesId: '7709139082772761624', title: '减肥系男神，减一斤一份惊喜第二季', episodeCount: 139 },
+    { seriesId: '7713963444155714585', title: '减肥系男神，减一斤一份惊喜第四季', episodeCount: 0 },
+  ]);
+  const groups = groupRelatedSeries(
+    { seriesId: '7711589859919399960', title: '减肥系男神，减一斤一份惊喜第三季' },
+    candidates,
+  );
+
+  assert.deepEqual(groups.related.map((item) => item.seriesId), [
+    '7713963444155714585',
+    '7709139082772761624',
+    '7706825646403488793',
+  ]);
+  assert.deepEqual(groups.sameSeries, []);
+});
+
+test('seriesStatusBadge shows reservation only for non-released official statuses', () => {
+  assert.equal(seriesStatusBadge(1), null);
+  assert.equal(seriesStatusBadge(2), '预约');
+  assert.equal(seriesStatusBadge(3), '预约');
+  assert.equal(seriesStatusBadge(0), null);
+  assert.equal(seriesStatusBadge(undefined), null);
+  assert.equal(seriesStatusBadge(null), null);
+});
+
+test('seriesBaseMatches accepts prefix variants but not unrelated subtitles', () => {
+  assert.equal(seriesBaseMatches('减肥系男神', '减肥系男神减一斤一份惊喜'), true);
+  assert.equal(seriesBaseMatches('减肥系男神减一斤一份惊喜', '减肥系男神'), true);
+  assert.equal(seriesBaseMatches('减肥系男神减一斤一份惊喜', '减肥系男神我靠减重财富自由'), false);
+  assert.equal(seriesBaseMatches('abc', 'abcd'), false);
+});
+
+test('groupRelatedSeries keeps seasons that drop the series subtitle', () => {
+  const current = { seriesId: '7711589859919399960', title: '减肥系男神，减一斤一份惊喜第三季' };
+  const groups = groupRelatedSeries(current, [
+    candidate('7709139082772761624', '减肥系男神，减一斤一份惊喜第二季'),
+    candidate('7712882686737533977', '减肥系男神第四季'),
+    candidate('7712522500978002969', '减肥系男神第三季'),
+    candidate('7706825646403488793', '减肥系男神，减一斤一份惊喜'),
+    candidate('7712151272702364697', '减肥系男神，我靠减重财富自由第一季'),
+  ]);
+
+  assert.deepEqual(groups.related.map((item) => item.seriesId), [
+    '7712882686737533977',
+    '7709139082772761624',
+  ]);
+  assert.deepEqual(groups.sameSeries.map((item) => item.seriesId), [
+    '7712522500978002969',
+    '7706825646403488793',
+  ]);
 });

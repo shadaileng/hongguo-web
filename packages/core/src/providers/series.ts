@@ -1,4 +1,10 @@
-import type { DramaSummary, SeriesCandidate, SourceId } from '../types.js';
+import type {
+  DramaSummary,
+  SeriesCandidate,
+  SeriesFieldsEntry,
+  SeriesFieldsResult,
+  SourceId,
+} from '../types.js';
 
 export type { SeriesCandidate } from '../types.js';
 
@@ -97,6 +103,20 @@ export function nextSeasonQueries(base: string, season: number): string[] {
   return [`${base}第${chinese}季`, `${base}第${season}季`];
 }
 
+/**
+ * Later seasons sometimes drop the subtitle (`减肥系男神` vs
+ * `减肥系男神，减一斤一份惊喜第三季`). Treat one normalised base that is a
+ * prefix of the other as the same series, while requiring a meaningful prefix
+ * length so short generic titles do not match everything.
+ */
+export function seriesBaseMatches(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const short = a.length <= b.length ? a : b;
+  const long = a.length <= b.length ? b : a;
+  return short.length >= 4 && long.startsWith(short);
+}
+
 /** Filters candidates down to sequels of `series` with a higher season number. */
 export function filterSequels<T extends SeriesCandidate>(
   series: Pick<SeriesCandidate, 'seriesId' | 'title'>,
@@ -112,7 +132,7 @@ export function filterSequels<T extends SeriesCandidate>(
       const id = String(candidate.seriesId ?? '');
       const next = parseSeasonTitle(candidate.title);
       if (seen.has(id) || sourceOfSeriesId(id) !== source || !next.explicit || next.invalid) return false;
-      if (next.base !== current.base) return false;
+      if (!seriesBaseMatches(next.base, current.base)) return false;
       if (next.season <= Math.max(current.season, afterSeason)) return false;
       seen.add(id);
       return true;
@@ -123,8 +143,10 @@ export function filterSequels<T extends SeriesCandidate>(
 }
 
 /**
- * Splits same-title candidates into adjacent sequels/prequels and the rest of
- * the series. Uses title season parsing (no author data is available upstream).
+ * Splits candidates into sequels/prequels and same-novel different dramas.
+ * Official `系列剧` list entries are always seasons of the same drama, so they
+ * all go to `related` regardless of title parsing. Search candidates still use
+ * title season parsing; only ones with a distinguishable season become sequels.
  */
 export function groupRelatedSeries<T extends SeriesCandidate>(
   current: Pick<SeriesCandidate, 'seriesId' | 'title'>,
@@ -140,16 +162,23 @@ export function groupRelatedSeries<T extends SeriesCandidate>(
     const id = String(item?.seriesId ?? '');
     if (!id || seen.has(id)) continue;
     const next = parseSeasonTitle(item.title);
-    if (!source || !next.base || next.base !== base.base || next.invalid) continue;
-    if (sourceOfSeriesId(id) !== source) continue;
+    if (!source || sourceOfSeriesId(id) !== source) continue;
+    // The official series tab already guarantees these are other seasons.
+    if (item.fromSeriesPlan) {
+      seen.add(id);
+      related.push(item);
+      continue;
+    }
+    if (!next.base || !seriesBaseMatches(next.base, base.base) || next.invalid) continue;
     seen.add(id);
-    if (base.explicit && next.explicit && Math.abs(next.season - base.season) === 1) {
+    if (base.explicit && next.explicit && next.season !== base.season) {
       related.push(item);
     } else {
       sameSeries.push(item);
     }
   }
-  // Sequel (+1) before prequel (-1), each ordered by season ascending.
+  // Higher seasons first, then lower seasons; official entries with no season
+  // marker naturally sort last.
   related.sort((a, b) => {
     const deltaA = parseSeasonTitle(a.title).season - base.season;
     const deltaB = parseSeasonTitle(b.title).season - base.season;
@@ -172,4 +201,90 @@ export function toSeriesCandidate(item: DramaSummary): SeriesCandidate {
     cover: item.cover,
     source: sourceOfSeriesId(item.seriesId) ?? 'hongguo',
   };
+}
+
+/**
+ * Overlays official `book_pack_fields` values onto search candidates. The
+ * search title is deliberately kept as `title`: upstream titles may end with a
+ * bare season number (e.g. `...完整人生2`) that the season parser cannot read,
+ * so grouping must stay on the search-derived title.
+ */
+export function applySeriesFields<T extends SeriesCandidate>(
+  candidates: readonly T[],
+  fields: readonly SeriesFieldsEntry[],
+): T[] {
+  const byId = new Map<string, SeriesFieldsEntry>();
+  for (const entry of fields) {
+    const id = String(entry?.seriesId ?? '');
+    if (id) byId.set(id, entry);
+  }
+  return candidates.map((item) => {
+    const official = byId.get(String(item.seriesId));
+    if (!official) return { ...item };
+    const episodeCount = Number(official.episodeCount);
+    return {
+      ...item,
+      ...(official.title ? { displayTitle: official.title } : {}),
+      ...(official.cover ? { displayCover: official.cover } : {}),
+      ...(Number.isSafeInteger(episodeCount) && episodeCount >= 0 ? { episodeCount } : {}),
+      ...(official.seriesStatus !== undefined ? { seriesStatus: official.seriesStatus } : {}),
+    };
+  });
+}
+
+/** Converts official series-field entries into display candidates. */
+export function seriesFieldsToCandidates(
+  fields: readonly SeriesFieldsEntry[],
+): SeriesCandidate[] {
+  const seen = new Set<string>();
+  const candidates: SeriesCandidate[] = [];
+  for (const entry of fields) {
+    const seriesId = String(entry?.seriesId ?? '').trim();
+    if (!seriesId || seen.has(seriesId)) continue;
+    seen.add(seriesId);
+    candidates.push({
+      seriesId,
+      title: String(entry.title ?? '') || seriesId,
+      cover: String(entry.cover ?? ''),
+      source: sourceOfSeriesId(seriesId) ?? 'hongguo',
+      fromSeriesPlan: true,
+      ...(entry.episodeCount !== undefined ? { episodeCount: entry.episodeCount } : {}),
+      ...(entry.seriesStatus !== undefined ? { seriesStatus: entry.seriesStatus } : {}),
+    });
+  }
+  return candidates;
+}
+
+/**
+ * Final grouping used by the detail page. Official fields enrich display only;
+ * a failed or partial lookup keeps the §4.5 search grouping and marks `partial`.
+ */
+export function buildRelatedGroups(
+  current: Pick<SeriesCandidate, 'seriesId' | 'title'>,
+  candidates: readonly SeriesCandidate[],
+  fields?: SeriesFieldsResult | null,
+): {
+  related: SeriesCandidate[];
+  sameSeries: SeriesCandidate[];
+  partial: boolean;
+} {
+  const enriched = fields?.success ? applySeriesFields(candidates, fields.items) : candidates;
+  const groups = groupRelatedSeries(current, enriched);
+  return {
+    ...groups,
+    partial: Boolean(fields) && (!fields!.success || fields!.partial),
+  };
+}
+
+/**
+ * Badge text for the official `series_status`. Only `1` is verified as
+ * released; the App series tab labels every not-yet-released season as a
+ * reservation, so values above 1 render as 「预约」 until a real enum sample
+ * lets us refine the mapping. Unknown/zero statuses render no badge.
+ */
+export function seriesStatusBadge(status?: number | null): string | null {
+  if (status === undefined || status === null) return null;
+  const value = Number(status);
+  if (!Number.isFinite(value) || value <= 1) return null;
+  return '预约';
 }

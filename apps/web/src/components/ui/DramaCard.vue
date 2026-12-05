@@ -11,6 +11,7 @@ export interface DramaCardItem {
   tags?: string[];
   rank?: number | null;
   heat?: string;
+  badge?: string;
 }
 
 const props = defineProps<{ item?: DramaCardItem; actions?: ActionMap }>();
@@ -73,6 +74,12 @@ function open(): void {
         class="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-slate-200 backdrop-blur"
       >
         {{ item.heat }}
+      </span>
+      <span
+        v-if="item?.badge"
+        class="absolute right-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-900 shadow-sm"
+      >
+        {{ item.badge }}
       </span>
     </div>
     <h3 class="mt-2 line-clamp-2 text-sm font-medium leading-5">{{ title }}</h3>

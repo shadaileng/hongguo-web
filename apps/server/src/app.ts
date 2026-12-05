@@ -153,7 +153,7 @@ export function createApp(options: AppOptions = {}): AppContext {
   app.use(
     cors({
       origin: options.allowedOrigins && options.allowedOrigins.length > 0 ? options.allowedOrigins : true,
-      methods: ['GET', 'OPTIONS'],
+      methods: ['GET', 'POST', 'OPTIONS'],
     }),
   );
   app.use((_req, res, next) => {
@@ -311,6 +311,25 @@ export function createApp(options: AppOptions = {}): AppContext {
       },
     );
     res.json(result);
+  }));
+
+  apiRouter.post('/series/related', asyncHandler(async (req, res) => {
+    if (!api.fetchSeriesFields) {
+      throw new HongguoError('当前模式不支持官方同系列字段查询', 'not-found');
+    }
+    const seriesId = String(req.body?.seriesId ?? '').trim();
+    const candidateIds = Array.isArray(req.body?.candidateIds)
+      ? req.body.candidateIds.map((id: unknown) => String(id ?? ''))
+      : [];
+    if (!/^\d{1,30}$/.test(seriesId)) throw new HongguoError('缺少有效的剧集 ID', 'input');
+    res.json(await api.fetchSeriesFields({ seriesId, candidateIds }));
+  }));
+
+  apiRouter.get('/series/plan/:seriesId', cacheable(30, 300), asyncHandler(async (req, res) => {
+    if (!api.listSeriesPlan) {
+      throw new HongguoError('当前模式不支持官方系列剧列表', 'not-found');
+    }
+    res.json(await api.listSeriesPlan(String(req.params.seriesId ?? '')));
   }));
 
   apiRouter.get('/play', cacheable(30, 300), asyncHandler(async (req, res) => {
