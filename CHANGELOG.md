@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.19.2] - 2026-12-05
+
+### Fixed
+
+- 媒体 Host 白名单新增 `*.bdcgslb.com`：实测签名播放的 302 会跳到百度 CDN/GLSB 边缘节点，此前被 `REDIRECT_BLOCKED` 拦截。单测改用真实跳转形态覆盖该域名。
+
 ## [0.19.1] - 2026-12-05
 
 ### Fixed

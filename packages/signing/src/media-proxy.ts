@@ -3,7 +3,9 @@ import { isPublicMediaUrl } from '@hongguo/core';
 import { deriveContentKey } from './content-key.js';
 import { decryptMp4Buffer } from './mp4.js';
 
-const MEDIA_HOST = /(?:^|\.)(?:qznovelvod|fqnovelvod|douyinvod)\.com$/i;
+// CDN edges observed in signed-play redirects: three origin families plus
+// Baidu CDN/GLSB edges used for the final media hop.
+const MEDIA_HOST = /(?:^|\.)(?:qznovelvod|fqnovelvod|douyinvod|bdcgslb)\.com$/i;
 const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const MAX_REDIRECTS = 3;

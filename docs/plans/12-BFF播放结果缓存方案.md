@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 12 |
-> | 文档版本 | v1.1.2 |
+> | 文档版本 | v1.1.3 |
 > | 文档状态 | 🏁 已完成 |
 > | 最后更新 | 2026-12-05 |
 > | 对应功能/内容 | 在 BFF 包装层缓存已解析的播放结果，减少整页刷新后的重复 SDK 解码 |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-05 | v1.1.3 | 白名单新增 `*.bdcgslb.com`（实测 302 跳转的百度 CDN/GLSB 边缘节点），重定向单测改用真实域名形态；全仓 148/148 |
 > | 2026-12-05 | v1.1.2 | 修复 CDN `302` 被误判为 502：`redirect: 'manual'` 下最多跟随 3 跳，每跳复核 HTTPS + Host 白名单；越界返回 `REDIRECT_BLOCKED` 且只记录目标主机名；signing 单测 +2，全仓 148/148 |
 > | 2026-12-05 | v1.1.1 | 媒体代理失败补安全结构化日志与受控错误码，502 可定位到具体阶段；signing 失败路径单测 +2，全仓 146/146 |
 > | 2026-12-01 | v1.1.0 | 实施完成：BFF 播放缓存 45s/64 条，forceRefresh 生效 |
@@ -61,7 +62,7 @@ const playCache = new Map<string, CachedPlaySource>();
 
 媒体代理失败（上游非 200/206、体积超限、密钥无效、解密异常、网络失败）统一返回 502 并输出 `media:error status=502 code=<受控码> token=<8 位哈希> ms=<耗时>`；日志与响应体都不含签名 URL、完整 token 或原始异常文本。
 
-CDN `302` 不再直接判为 502：`redirect: 'manual'` 仍用于阻止自动跨主机跳转，代理手动跟随最多 3 跳，每跳都重新校验 `https:` 与 `MEDIA_HOST` 白名单（`qznovelvod` / `fqnovelvod` / `douyinvod`）。越界时返回 `REDIRECT_BLOCKED`，日志附加 `host=<纯主机名>` 便于判断是否需要扩展白名单，绝不带 path/query/token。
+CDN `302` 不再直接判为 502：`redirect: 'manual'` 仍用于阻止自动跨主机跳转，代理手动跟随最多 3 跳，每跳都重新校验 `https:` 与 `MEDIA_HOST` 白名单（`qznovelvod` / `fqnovelvod` / `douyinvod` / `bdcgslb`）。`bdcgslb.com` 是实测签名播放 302 跳转到的百度 CDN/GLSB 边缘域，随机子域形态。越界时返回 `REDIRECT_BLOCKED`，日志附加 `host=<纯主机名>` 便于判断是否需要扩展白名单，绝不带 path/query/token。
 
 ## 4. 实施步骤
 

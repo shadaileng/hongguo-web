@@ -140,7 +140,9 @@ test('media proxy follows allow-listed CDN redirects with redirect: manual', asy
     if (requested.length === 1) {
       return new Response(null, {
         status: 302,
-        headers: { Location: 'https://cdn.fqnovelvod.com/media.mp4' },
+        headers: {
+          Location: 'https://1aaapdvq9v7ro58h153rpockgwjnbjoe4fioujrkxhq.bdcgslb.com/media.mp4',
+        },
       });
     }
     return new Response(Buffer.from('plain'), { status: 200 });
@@ -152,7 +154,7 @@ test('media proxy follows allow-listed CDN redirects with redirect: manual', asy
     assert.equal(response.status, 206);
     assert.ok(response.body.equals(Buffer.from('plai')));
     assert.equal(requested.length, 2);
-    assert.match(requested[1] ?? '', /^https:\/\/cdn\.fqnovelvod\.com\//);
+    assert.match(requested[1] ?? '', /^https:\/\/[^/]+\.bdcgslb\.com\//);
   } finally {
     globalThis.fetch = originalFetch;
   }
