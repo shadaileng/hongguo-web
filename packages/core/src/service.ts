@@ -536,8 +536,12 @@ export class HongguoService {
       }
       return merged;
     } catch (error) {
-      this.logger.warn(`detail:episode-list-fallback ${episodeListErrorLabel(error)}`);
-      return detail;
+      const label = episodeListErrorLabel(error);
+      this.logger.warn(`detail:episode-list-fallback ${label}`);
+      return {
+        ...detail,
+        episodeListFallback: `官方全集列表暂不可用（${label}），当前仅显示公开可见集数`,
+      };
     }
   }
 

@@ -142,6 +142,8 @@ export interface DramaDetail {
   seasonGroupId?: string | null;
   /** Optional related dramas exposed by the public page. */
   recommendations?: DramaSummary[];
+  /** Set when signed full-episode completion failed after all retries. */
+  episodeListFallback?: string | null;
 }
 
 export type PlaySourceKind = 'web' | 'app' | 'sdk' | SourceId;

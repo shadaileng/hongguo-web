@@ -146,6 +146,7 @@ test('signed episode client falls back to the preload route on an empty response
 test('signed episode client rejects invalid ids and reports a final failure', async () => {
   const client = createSignedEpisodeListClient({
     device: fakeDevice(),
+    sleep: async () => {},
     requester: async () => {
       throw new Error('EMPTY_RESPONSE');
     },
@@ -194,7 +195,7 @@ test('signed episode client rotates the anonymous identity once on business reje
   ]);
 });
 
-test('signed episode client stops after a single identity rotation', async () => {
+test('signed episode client retries with fresh identities up to three rounds', async () => {
   let resets = 0;
   const device: PlaybackDevice = {
     ...fakeDevice(),
@@ -202,15 +203,42 @@ test('signed episode client stops after a single identity rotation', async () =>
       resets += 1;
     },
   };
+  let attempts = 0;
   const client = createSignedEpisodeListClient({
     device,
+    sleep: async () => {},
     requester: async () => {
+      attempts += 1;
       throw new Error('BUSINESS_REJECTED');
     },
   });
 
   await assert.rejects(() => client.fetchEpisodeList(SERIES), /BUSINESS_REJECTED/);
-  assert.equal(resets, 1);
+  assert.equal(attempts, 3);
+  assert.equal(resets, 2);
+});
+
+test('signed episode client succeeds on the third identity round', async () => {
+  let generation = 0;
+  const device: PlaybackDevice = {
+    ...fakeDevice(),
+    reset() {
+      generation += 1;
+    },
+  };
+  const client = createSignedEpisodeListClient({
+    device,
+    sleep: async () => {},
+    requester: async () => {
+      if (generation < 2) throw new Error('BUSINESS_REJECTED');
+      return payload();
+    },
+  });
+
+  const list = await client.fetchEpisodeList(SERIES);
+
+  assert.equal(list.episodes.length, 3);
+  assert.equal(generation, 2);
 });
 
 test('preserveLargeIntegers keeps 19-digit series ids and vids exact', () => {

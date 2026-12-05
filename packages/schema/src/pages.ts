@@ -435,6 +435,11 @@ export const detailPage: PageSchema = {
                   },
                 ],
               },
+              {
+                type: 'text',
+                props: { text: '$data.detail.episodeListFallback', tone: 'muted' },
+                when: { path: 'data.detail.episodeListFallback', op: 'notEmpty' },
+              },
               { type: 'tag-list', props: { tags: '$data.detail.tags' } },
               {
                 type: 'row',

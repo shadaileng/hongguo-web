@@ -383,6 +383,7 @@ test('getDetail keeps the public list when the signed episode list fails', async
   assert.equal(detail.total, 5);
   assert.equal(detail.announcedTotal, 311);
   assert.equal(detail.episodes.some((episode) => episode.locked === true), false);
+  assert.match(detail.episodeListFallback ?? '', /EMPTY_RESPONSE/);
 });
 
 test('parseEpisodeListHtml exposes optional social and season metadata', () => {

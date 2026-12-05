@@ -14,6 +14,8 @@ const EPISODE_LIST_APIS = [
 ] as const;
 const EPISODE_LIST_UA = 'okhttp/4.12.0';
 const DEFAULT_TIMEOUT_MS = 9000;
+const MAX_IDENTITY_ROUNDS = 3;
+const RETRY_DELAY_MS = 250;
 const VID_PATTERN = /^(?:\d{1,30}|v\d+_[A-Za-z0-9_-]{1,200})$/;
 
 function isValidVid(value: string): boolean {
@@ -47,6 +49,8 @@ export interface SignedEpisodeListOptions {
   requester: SignedRequester;
   now?: () => number;
   timeoutMs?: number;
+  /** Injectable for offline retry tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface SignedEpisodeListClient {
@@ -214,20 +218,25 @@ export function createSignedEpisodeListClient(
 ): SignedEpisodeListClient {
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   return {
     async fetchEpisodeList(seriesId: string, requestOptions?: { signal?: AbortSignal }) {
       const id = String(seriesId ?? '').trim();
       if (!/^\d{1,30}$/.test(id)) throw new Error('INVALID_SERIES_ID');
       let lastError: unknown;
-      // An anonymous identity can be refused wholesale by the gateway. Mirror
-      // the playback client: rotate once before declaring the series failed.
-      for (let attempt = 0; attempt < 2; attempt++) {
+      // A gateway can refuse an anonymous identity wholesale. Retry with a
+      // freshly registered device a bounded number of times before degrading.
+      for (let attempt = 0; attempt < MAX_IDENTITY_ROUNDS; attempt++) {
+        if (attempt > 0) {
+          options.device.reset();
+          await sleep(RETRY_DELAY_MS);
+        }
         const identity = requestOptions?.signal
           ? await options.device.get(requestOptions.signal)
           : await options.device.get();
         const routes = buildEpisodeListRoutes({ seriesId: id, identity, now: now() });
-        let refused = false;
+        let retryable = false;
         for (const route of routes) {
           try {
             const payload = await options.requester(
@@ -240,16 +249,16 @@ export function createSignedEpisodeListClient(
           } catch (error) {
             lastError = error;
             const message = error instanceof Error ? error.message : '';
-            // A blocked route is worth trying on the next candidate.
             if (message === 'BUSINESS_REJECTED') {
-              refused = true;
+              retryable = true;
               break;
             }
+            if (message === 'EMPTY_RESPONSE') retryable = true;
+            // Malformed/mismatched data is authoritative for this identity.
             if (message === 'SERIES_MISMATCH') break;
           }
         }
-        if (!refused || attempt === 1) break;
-        options.device.reset();
+        if (!retryable || attempt === MAX_IDENTITY_ROUNDS - 1) break;
       }
       throw lastError instanceof Error ? lastError : new Error('EPISODE_LIST_FAILED');
     },

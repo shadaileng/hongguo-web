@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.18.1] - 2026-12-05
+
+### Fixed
+
+- 签名分集列表补全改为最多三轮设备轮换重试（业务拒绝/空响应，250ms 退避）；三轮全失败时在详情页显示「官方全集列表暂不可用」提示，公开可见集数仍可播放。
+
 ## [0.18.0] - 2026-12-05
 
 ### Added

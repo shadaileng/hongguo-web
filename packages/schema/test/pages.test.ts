@@ -60,6 +60,27 @@ test('detail page groups related videos into sequels/prequels then same series',
   );
 });
 
+test('detail page surfaces the episode-list fallback notice', () => {
+  const detail = pageSchemas.find((page) => page.id === 'detail');
+  assert.ok(detail, 'detail page exists');
+
+  let notice: SchemaNode | null = null;
+  const walk = (nodes: readonly SchemaNode[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'text' && node.props?.text === '$data.detail.episodeListFallback') {
+        notice = node;
+        return;
+      }
+      walk((node.children ?? []) as readonly SchemaNode[]);
+      if (notice) return;
+    }
+  };
+  walk(detail.layout.children as SchemaNode[]);
+
+  assert.ok(notice, 'fallback text node exists');
+  assert.deepEqual(notice!.when, { path: 'data.detail.episodeListFallback', op: 'notEmpty' });
+});
+
 test('detail page hands its detail snapshot to the play page', () => {
   const detail = pageSchemas.find((page) => page.id === 'detail');
   assert.ok(detail, 'detail page exists');
