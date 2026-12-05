@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.19.0] - 2026-12-05
+
+### Added
+
+- 播放页片源加载失败时弹出 Toast：`<video>` 网络/源错误（包括媒体代理 502 在浏览器侧的表现）提示「片源加载失败，请点击『刷新片源』重试」；同一片源只提示一次，避免重复打扰。
+
 ## [0.18.4] - 2026-12-05
 
 ### Fixed

@@ -4,10 +4,12 @@ import type { ActionMap } from './types';
 import { preloadNextEpisode, clearPreloaded } from '../../services/preload';
 import { useSettingsStore } from '../../stores/settings';
 import { usePlaybackPositionStore } from '../../stores/playback-position';
+import { useToastStore } from '../../stores/toast';
 import { pinia } from '../../stores/pinia';
 
 const settings = useSettingsStore(pinia);
 const positionStore = usePlaybackPositionStore(pinia);
+const toast = useToastStore(pinia);
 
 const props = withDefaults(
   defineProps<{
@@ -72,6 +74,24 @@ function applySavedState(): void {
     }
     positionApplied = true;
   }
+}
+
+/**
+ * A <video> error event cannot expose the HTTP status (e.g. a 502 from the
+ * media proxy), so map the common network/source failures to an actionable
+ * toast. Show at most once per source to avoid repeated toasts on retries.
+ */
+let toastShownForSrc = '';
+function onVideoError(event: Event): void {
+  const src = String(props.src ?? '');
+  if (!src || toastShownForSrc === src) return;
+  const code = (event.target as HTMLVideoElement | null)?.error?.code;
+  toast.error(
+    code === 2 || code === 4
+      ? '片源加载失败（可能已过期或网络异常），请点击「刷新片源」重试'
+      : '视频播放失败，请稍后重试或点击「刷新片源」',
+  );
+  toastShownForSrc = src;
 }
 
 /** New elements (per `:key="src"`) start at 1x, so re-apply after metadata loads. */
@@ -200,6 +220,7 @@ watch(
       :autoplay="autoplay"
       preload="metadata"
       @loadedmetadata="onLoadedMetadata"
+      @error="onVideoError"
       @ended="ended"
       @timeupdate="onTimeUpdate"
       @pause="onPause"
