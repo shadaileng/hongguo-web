@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.19.1] - 2026-12-05
+
+### Fixed
+
+- 修复媒体代理把 CDN `302` 重定向误判为 502：`redirect: 'manual'` 保留，但最多跟随 3 跳，且每一跳都重新校验 HTTPS + Host 白名单；越界重定向返回 `REDIRECT_BLOCKED`，日志只记录目标主机名。
+- signing 新增 2 例重定向单测（白名单内跟随、白名单外拦截），全仓测试 146 → 148。
+
 ## [0.19.0] - 2026-12-05
 
 ### Added

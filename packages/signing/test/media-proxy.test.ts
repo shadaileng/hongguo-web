@@ -131,3 +131,54 @@ test('media proxy never leaks raw fetch or decrypt error text', async () => {
   assert.ok(!rendered.includes('fetch failed for'));
   assert.ok(!rendered.includes('no moov box'));
 });
+
+test('media proxy follows allow-listed CDN redirects with redirect: manual', async () => {
+  const originalFetch = globalThis.fetch;
+  const requested: string[] = [];
+  globalThis.fetch = async (input: RequestInfo | URL) => {
+    requested.push(String(input));
+    if (requested.length === 1) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: 'https://cdn.fqnovelvod.com/media.mp4' },
+      });
+    }
+    return new Response(Buffer.from('plain'), { status: 200 });
+  };
+  try {
+    const proxy = createMediaProxy();
+    const token = proxy.register({ url: MEDIA_URL, spadeA: null });
+    const response = await proxy.serve(token, 'bytes=0-3');
+    assert.equal(response.status, 206);
+    assert.ok(response.body.equals(Buffer.from('plai')));
+    assert.equal(requested.length, 2);
+    assert.match(requested[1] ?? '', /^https:\/\/cdn\.fqnovelvod\.com\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('media proxy blocks redirects outside the media host allow-list and logs only the host', async () => {
+  const originalFetch = globalThis.fetch;
+  const logs: string[] = [];
+  globalThis.fetch = async () =>
+    new Response(null, {
+      status: 302,
+      headers: { Location: 'https://evil.example.test/secret.mp4?key=abc123' },
+    });
+  try {
+    const proxy = createMediaProxy({ logger: { warn: (message) => logs.push(message) } });
+    const token = proxy.register({ url: MEDIA_URL, spadeA: null });
+    const response = await proxy.serve(token);
+    assert.equal(response.status, 502);
+    assert.deepEqual(JSON.parse(response.body.toString()), {
+      error: { message: 'REDIRECT_BLOCKED', kind: 'upstream' },
+    });
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /code=REDIRECT_BLOCKED host=evil\.example\.test token=[0-9a-f]{8}/);
+    assert.ok(!logs[0].includes('secret.mp4'));
+    assert.ok(!logs[0].includes('key=abc123'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

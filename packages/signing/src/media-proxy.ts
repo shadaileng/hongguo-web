@@ -6,6 +6,23 @@ import { decryptMp4Buffer } from './mp4.js';
 const MEDIA_HOST = /(?:^|\.)(?:qznovelvod|fqnovelvod|douyinvod)\.com$/i;
 const DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const MAX_REDIRECTS = 3;
+
+class MediaFetchError extends Error {
+  constructor(code: string, readonly detail = '') {
+    super(code);
+  }
+}
+
+/** Only a bare hostname may be logged, never a URL with tokens or query strings. */
+function safeHost(value: string): string {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return /^[a-z0-9.-]{1,253}$/.test(host) ? host : '<redacted>';
+  } catch {
+    return '<redacted>';
+  }
+}
 
 export interface MediaSource {
   url: string;
@@ -43,6 +60,7 @@ export interface MediaProxyOptions {
 
 const MEDIA_CODES = new Set([
   'BLOCKED',
+  'REDIRECT_BLOCKED',
   'MEDIA_FETCH_FAILED',
   'MEDIA_TOO_LARGE',
   'INVALID_CONTENT_KEY',
@@ -70,13 +88,41 @@ export interface MediaProxy {
   clear(): void;
 }
 
+/**
+ * Follow CDN redirects manually: `redirect: 'manual'` preserves SSRF protection,
+ * and every hop is re-checked against the same HTTPS host allow-list.
+ */
 const defaultFetcher: MediaFetcher = async (url, init) => {
-  const response = await fetch(url, { headers: init.headers, redirect: 'manual', signal: init.signal });
-  return {
-    status: response.status,
-    headers: Object.fromEntries(response.headers.entries()),
-    body: Buffer.from(await response.arrayBuffer()),
-  };
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const response = await fetch(current, {
+      headers: init.headers,
+      redirect: 'manual',
+      signal: init.signal,
+    });
+    if (response.status < 300 || response.status >= 400) {
+      return {
+        status: response.status,
+        headers: Object.fromEntries(response.headers.entries()),
+        body: Buffer.from(await response.arrayBuffer()),
+      };
+    }
+    const location = response.headers.get('location');
+    if (!location || hop === MAX_REDIRECTS) {
+      throw new MediaFetchError('REDIRECT_BLOCKED', `hops=${hop + 1}`);
+    }
+    let next: URL;
+    try {
+      next = new URL(location, current);
+    } catch {
+      throw new MediaFetchError('REDIRECT_BLOCKED', 'host=<redacted>');
+    }
+    if (!isValidMediaUrl(next.href) || !MEDIA_HOST.test(next.hostname)) {
+      throw new MediaFetchError('REDIRECT_BLOCKED', `host=${safeHost(next.href)}`);
+    }
+    current = next.href;
+  }
+  throw new MediaFetchError('REDIRECT_BLOCKED', `hops=${MAX_REDIRECTS + 1}`);
 };
 
 function isValidMediaUrl(value: unknown): value is string {
@@ -135,7 +181,8 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
     let response: MediaFetchResult;
     try {
       response = await fetcher(source.url, { headers, signal });
-    } catch {
+    } catch (error) {
+      if (error instanceof MediaFetchError) throw error;
       throw new Error('MEDIA_FETCH_FAILED');
     }
     if (response.status !== 200 && response.status !== 206) throw new Error(`HTTP_${response.status}`);
@@ -185,8 +232,9 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
       } catch (error) {
         const code = mediaErrorCode(error);
         const status = code === 'BLOCKED' ? 400 : 502;
+        const detail = error instanceof MediaFetchError ? error.detail : '';
         logger?.warn(
-          `media:error status=${status} code=${code} token=${tokenHash(token)} ms=${now() - startedAt}`,
+          `media:error status=${status} code=${code}${detail ? ` ${detail}` : ''} token=${tokenHash(token)} ms=${now() - startedAt}`,
         );
         return {
           status,
