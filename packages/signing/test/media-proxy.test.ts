@@ -81,3 +81,53 @@ test('media proxy serves cleartext sources without a key', async () => {
   assert.equal(response.status, 206);
   assert.ok(response.body.equals(file.subarray(0, 4)));
 });
+
+test('media proxy reports controlled 502 codes and logs only a token hash', async () => {
+  const logs: string[] = [];
+  const proxy = createMediaProxy({
+    fetcher: async () => ({ status: 403, headers: {}, body: Buffer.alloc(0) }),
+    logger: { warn: (message) => logs.push(message) },
+  });
+  const token = proxy.register({ url: MEDIA_URL, spadeA: null });
+  const response = await proxy.serve(token);
+
+  assert.equal(response.status, 502);
+  assert.deepEqual(JSON.parse(response.body.toString()), {
+    error: { message: 'HTTP_403', kind: 'upstream' },
+  });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^media:error status=502 code=HTTP_403 token=[0-9a-f]{8} ms=\d+$/);
+  assert.ok(!logs[0].includes(token));
+  assert.ok(!logs[0].includes(MEDIA_URL));
+});
+
+test('media proxy never leaks raw fetch or decrypt error text', async () => {
+  const logs: string[] = [];
+  const logger = { warn: (message: string) => logs.push(message) };
+  const failedFetch = createMediaProxy({
+    fetcher: async () => {
+      throw new Error(`fetch failed for ${MEDIA_URL}`);
+    },
+    logger,
+  });
+  const fetchToken = failedFetch.register({ url: MEDIA_URL, spadeA: null });
+  const fetchResponse = await failedFetch.serve(fetchToken);
+  assert.equal(fetchResponse.status, 502);
+  assert.deepEqual(JSON.parse(fetchResponse.body.toString()), {
+    error: { message: 'MEDIA_FETCH_FAILED', kind: 'upstream' },
+  });
+
+  const { fetcher: corruptFetcher } = fetcherFor(Buffer.from('not an mp4'));
+  const corrupt = createMediaProxy({ fetcher: corruptFetcher, logger });
+  const decryptToken = corrupt.register({ url: MEDIA_URL, spadeA: SPADE });
+  const decryptResponse = await corrupt.serve(decryptToken);
+  assert.equal(decryptResponse.status, 502);
+  assert.deepEqual(JSON.parse(decryptResponse.body.toString()), {
+    error: { message: 'DECRYPT_FAILED', kind: 'upstream' },
+  });
+
+  const rendered = JSON.stringify(logs);
+  assert.ok(!rendered.includes(MEDIA_URL));
+  assert.ok(!rendered.includes('fetch failed for'));
+  assert.ok(!rendered.includes('no moov box'));
+});

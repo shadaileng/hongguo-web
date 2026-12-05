@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isPublicMediaUrl } from '@hongguo/core';
 import { deriveContentKey } from './content-key.js';
 import { decryptMp4Buffer } from './mp4.js';
@@ -37,6 +37,27 @@ export interface MediaProxyOptions {
   maxBytes?: number;
   ttlMs?: number;
   now?: () => number;
+  /** Failure log sink; receives only allow-listed codes and a token hash. */
+  logger?: { warn(message: string): void };
+}
+
+const MEDIA_CODES = new Set([
+  'BLOCKED',
+  'MEDIA_FETCH_FAILED',
+  'MEDIA_TOO_LARGE',
+  'INVALID_CONTENT_KEY',
+  'DECRYPT_FAILED',
+]);
+
+/** Only controlled codes reach logs or the browser; raw upstream text never does. */
+function mediaErrorCode(error: unknown): string {
+  if (!(error instanceof Error)) return 'MEDIA_FETCH_FAILED';
+  const message = error.message;
+  return /^HTTP_\d{3}$/.test(message) || MEDIA_CODES.has(message) ? message : 'DECRYPT_FAILED';
+}
+
+function tokenHash(token: string): string {
+  return createHash('sha1').update(token).digest('hex').slice(0, 8);
 }
 
 export interface MediaProxy {
@@ -100,6 +121,7 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const now = options.now ?? Date.now;
+  const logger = options.logger;
   const sources = new Map<string, MediaSource>();
   const cache = new Map<string, { buffer: Buffer; expiresAt: number }>();
 
@@ -110,7 +132,12 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
 
     const headers: Record<string, string> = { Range: 'bytes=0-', Accept: 'video/mp4' };
     if (source.userAgent) headers['User-Agent'] = source.userAgent;
-    const response = await fetcher(source.url, { headers, signal });
+    let response: MediaFetchResult;
+    try {
+      response = await fetcher(source.url, { headers, signal });
+    } catch {
+      throw new Error('MEDIA_FETCH_FAILED');
+    }
     if (response.status !== 200 && response.status !== 206) throw new Error(`HTTP_${response.status}`);
     const declared = Number(response.headers['content-length'] ?? 0);
     if (Number.isFinite(declared) && declared > maxBytes) throw new Error('MEDIA_TOO_LARGE');
@@ -120,7 +147,11 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
     if (source.spadeA) {
       const key = deriveContentKey(source.spadeA);
       if (!key) throw new Error('INVALID_CONTENT_KEY');
-      buffer = decryptMp4Buffer(buffer, key);
+      try {
+        buffer = decryptMp4Buffer(buffer, key);
+      } catch {
+        throw new Error('DECRYPT_FAILED');
+      }
     }
     if (buffer.length > maxBytes) throw new Error('MEDIA_TOO_LARGE');
     cache.set(token, { buffer, expiresAt: now() + ttlMs });
@@ -147,13 +178,18 @@ export function createMediaProxy(options: MediaProxyOptions = {}): MediaProxy {
     async serve(token: string, rangeHeader?: string, signal?: AbortSignal): Promise<MediaResponse> {
       const source = sources.get(token);
       if (!source) return { status: 404, headers: {}, body: Buffer.alloc(0) };
+      const startedAt = now();
       let buffer: Buffer;
       try {
         buffer = await decrypted(token, source, signal);
       } catch (error) {
-        const code = error instanceof Error ? error.message : 'MEDIA_FETCH_FAILED';
+        const code = mediaErrorCode(error);
+        const status = code === 'BLOCKED' ? 400 : 502;
+        logger?.warn(
+          `media:error status=${status} code=${code} token=${tokenHash(token)} ms=${now() - startedAt}`,
+        );
         return {
-          status: code === 'BLOCKED' ? 400 : code.startsWith('HTTP_') ? 502 : 502,
+          status,
           headers: {},
           body: Buffer.from(JSON.stringify({ error: { message: code, kind: 'upstream' } })),
         };

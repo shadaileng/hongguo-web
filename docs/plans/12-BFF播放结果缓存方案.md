@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 12 |
-> | 文档版本 | v1.1.0 |
+> | 文档版本 | v1.1.1 |
 > | 文档状态 | 🏁 已完成 |
-> | 最后更新 | 2026-12-01 |
+> | 最后更新 | 2026-12-05 |
 > | 对应功能/内容 | 在 BFF 包装层缓存已解析的播放结果，减少整页刷新后的重复 SDK 解码 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-05 | v1.1.1 | 媒体代理失败补安全结构化日志与受控错误码，502 可定位到具体阶段；signing 失败路径单测 +2，全仓 146/146 |
 > | 2026-12-01 | v1.1.0 | 实施完成：BFF 播放缓存 45s/64 条，forceRefresh 生效 |
 > | 2026-12-01 | v1.0.0 | 初版：设计 BFF 播放结果缓存与失效策略 |
 >
@@ -55,7 +56,9 @@ const playCache = new Map<string, CachedPlaySource>();
 
 ### 3.3 媒体代理 token
 
-缓存的 `PlaySource.url` 是 `/api/media/<token>`，token 由 media proxy 注册，TTL 5 分钟，长于播放缓存 45 秒，安全。缓存命中不重复注册新 token。
+缓存的 `PlaySource.url` 是 `/api/media/<token>`，token 由 media proxy 注册；前端 `PlaySource.expiresAt` 与解密 Buffer 缓存为 5 分钟，长于播放缓存 45 秒，安全。服务端 `sources` Map 本身没有 TTL，进程重启才会丢失 token。缓存命中不重复注册新 token。
+
+媒体代理失败（上游非 200/206、体积超限、密钥无效、解密异常、网络失败）统一返回 502 并输出 `media:error status=502 code=<受控码> token=<8 位哈希> ms=<耗时>`；日志与响应体都不含签名 URL、完整 token 或原始异常文本。
 
 ## 4. 实施步骤
 
@@ -71,6 +74,7 @@ const playCache = new Map<string, CachedPlaySource>();
 - 真实联调：首次 4315ms → 第二次 0ms → `forceRefresh` 2035ms
 - 只缓存成功结果；失败仍按 SDK → V5 → 公开 fallback 降级
 - 测试与构建：`pnpm test` 95/95；`typecheck` / `build` 通过
+- 2026-12-05 补充：`createMediaProxy({ logger })` 由 `signed-playback.ts` 注入 BFF `warn`；失败码白名单化，误把 fetcher 对象当函数的测试夹具已修正
 
 ## 5. 验收标准
 

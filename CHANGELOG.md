@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.18.4] - 2026-12-05
+
+### Fixed
+
+- 媒体代理 502 现在会输出安全的结构化日志 `media:error status=... code=... token=<hash> ms=...`，只记录受控错误码与 token 哈希，不打印签名 URL、完整 token 或原始异常文本。
+- 下载/解密异常统一映射为受控错误码（`HTTP_<status>` / `MEDIA_FETCH_FAILED` / `MEDIA_TOO_LARGE` / `INVALID_CONTENT_KEY` / `DECRYPT_FAILED` / `BLOCKED`），浏览器响应体不再泄露原始上游错误。
+- signing 新增 2 例失败路径单测，全仓测试 144 → 146。
+
 ## [0.18.3] - 2026-12-05
 
 ### Changed

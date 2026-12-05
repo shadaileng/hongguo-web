@@ -135,9 +135,11 @@ export function createSignedPlaybackBridge(
     return { enabled: false, wrap: (base) => base };
   }
 
+  const warn = options.warn ?? (() => {});
+  const debug = options.debug ?? (() => {});
   const device = createPlaybackDevice(createNodeDeviceRequester());
   const requester = createNodeSignedRequester();
-  const mediaProxy = createMediaProxy();
+  const mediaProxy = createMediaProxy({ logger: { warn } });
   const signed = createSignedPlaybackClient({ device, requester });
   // Detail ids are 19-digit numbers; keep them exact strings before JSON.parse.
   const episodeRequester = createNodeSignedRequester({
@@ -148,8 +150,6 @@ export function createSignedPlaybackBridge(
   const catalogClient = createSignedCatalogClient({ requester });
   const seriesFieldsClient = createSignedSeriesFieldsClient({ device, requester });
   const seriesPlanClient = createSignedSeriesPlanClient({ device, requester: episodeRequester });
-  const warn = options.warn ?? (() => {});
-  const debug = options.debug ?? (() => {});
   const playCache = new Map<string, CachedPlaySource>();
   const playRetryEnabled = options.playRetryEnabled !== false;
   const pythonDecoder =
