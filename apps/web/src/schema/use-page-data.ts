@@ -2,6 +2,7 @@ import { onActivated, onMounted, reactive, watch, type ComputedRef } from 'vue';
 import { useRoute } from 'vue-router';
 import type { PageDataState, PageSchema } from '@hongguo/schema';
 import { pinia } from '../stores/pinia';
+import { useLoadingStore } from '../stores/loading';
 import { useSettingsStore } from '../stores/settings';
 import { runDataSource } from './data-sources';
 import {
@@ -13,17 +14,11 @@ import {
 } from './runtime';
 
 /**
- * Cached pages are reused instantly when navigating back. Data older than this
- * is refreshed in the background (old content stays on screen, top bar shows).
+ * KeepAlive pages are reused instantly, but activation always revalidates.
+ * Freshness is decided per data source by its store's short TTL (see
+ * `stores/cache-freshness.ts`), so cached content is kept on screen while
+ * stale sources are refreshed in the background.
  */
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
-/**
- * Pages backed by local, frequently mutated data (favorites / history / form
- * state) bypass the TTL: their instance stays cached for instant DOM restore,
- * but the data source always re-reads the store on activation.
- */
-const VOLATILE_PAGES = new Set(['library', 'history', 'settings', 'editor', 'play']);
 
 /**
  * `seed` is a one-shot provider of data already available in memory (detail →
@@ -36,18 +31,16 @@ export function usePageData(
 ) {
   const route = useRoute();
   const settings = useSettingsStore(pinia);
+  const loading = useLoadingStore(pinia);
   const state = reactive<PageDataState>({ loading: true, error: null, errorKind: null, data: {} });
   let token = 0;
   /** 已至少成功渲染过一次后，后续切换（如 tab/query 变化）保留旧内容，避免整页闪骨架。 */
   const hasRendered = reactive({ value: false });
 
-  /**
-   * Route-level cache bookkeeping. `activeSignature` is the context whose data
-   * is currently on screen; `inFlight` prevents duplicate parallel reloads.
-   */
-  let activeSignature = '';
-  let activeLoadedAt = 0;
+  /** Prevent duplicate parallel reloads from activation + route watchers. */
   let inFlight = '';
+  /** KeepAlive also calls onActivated on first mount; onMounted handles the seed. */
+  let initialActivation = true;
 
   /** Consume the seed provider exactly once per page instance. */
   let seedTaken = false;
@@ -82,7 +75,7 @@ export function usePageData(
   }
 
   /** 影响取数的上下文指纹：页面、路由参数/查询与数据源设置。 */
-  function signature(): string {
+  function signature(forceRefresh = false): string {
     return [
       schema.value?.id ?? '',
       route.fullPath,
@@ -90,21 +83,20 @@ export function usePageData(
       settings.apiBase,
       settings.source,
       settings.quality,
+      forceRefresh ? 'force' : '',
     ].join('|');
   }
 
-  /** 路由/设置变化或缓存过期时取数；命中缓存且未过期则直接复用。 */
-  function maybeReload(withSeed = false): void {
+  /** 每次路由/设置变化或页面重新激活都校验新鲜度；实际取数由各 store 的 TTL 决定。 */
+  function maybeReload(withSeed = false, forceRefresh = false): void {
     if (!isCurrentPage()) return;
-    const sig = signature();
-    if (sig === inFlight) return;
-    const cacheable = !VOLATILE_PAGES.has(schema.value?.id ?? '');
-    const fresh = cacheable && sig === activeSignature && Date.now() - activeLoadedAt < CACHE_TTL_MS;
-    if (fresh) return;
-    void runReload(withSeed);
+    const sig = signature(forceRefresh);
+    // A hard refresh already in flight must not be overwritten by a queued soft reload.
+    if (sig === inFlight || (!forceRefresh && inFlight === signature(true))) return;
+    void runReload(withSeed, forceRefresh);
   }
 
-  async function runReload(withSeed: boolean): Promise<void> {
+  async function runReload(withSeed: boolean, forceRefresh = false): Promise<void> {
     const page = schema.value;
     if (!page) {
       state.loading = false;
@@ -122,72 +114,94 @@ export function usePageData(
       state.data = { ...seeded };
     }
 
-    const sig = signature();
+    const sig = signature(forceRefresh);
     const current = ++token;
     inFlight = sig;
 
-    // 首次加载才整页骨架；后续重载入保留旧内容，由全局顶部进度条提示刷新。
-    if (hasRendered.value) {
+    // 首次加载才整页骨架；后台刷新保留旧内容，并让全局指示器可见（即使全部命中 store 缓存）。
+    const background = hasRendered.value;
+    if (background) {
       state.loading = false;
       updating.value = true;
+      loading.beginRefresh();
     } else {
       state.loading = true;
     }
     state.error = null;
     state.errorKind = null;
-    const ctx = buildContext();
 
-    // Sources already supplied by the seed (detail / episode / next) need no fetch.
-    const specs = seeded ? page.data.filter((spec) => !(spec.id in seeded)) : page.data;
-    const results = await Promise.allSettled(
-      specs.map(async (spec) => {
-        if (!evaluateWhen(spec.when, {}, ctx)) return { id: spec.id, value: null };
-        const params = resolveValue<Record<string, unknown>>(spec.params ?? {}, {}, ctx);
-        try {
-          const value = await runDataSource(spec.source, params);
-          return { id: spec.id, value };
-        } catch (error) {
-          if (spec.optional) return { id: spec.id, value: null };
-          throw error;
+    try {
+      const ctx = buildContext();
+
+      // Sources already supplied by the seed (detail / episode / next) need no fetch.
+      const specs = seeded ? page.data.filter((spec) => !(spec.id in seeded)) : page.data;
+      const results = await Promise.allSettled(
+        specs.map(async (spec) => {
+          if (!evaluateWhen(spec.when, {}, ctx)) return { id: spec.id, value: null };
+          const params = resolveValue<Record<string, unknown>>(spec.params ?? {}, {}, ctx);
+          try {
+            const value = await runDataSource(spec.source, {
+              ...params,
+              forceRefresh: forceRefresh || params.forceRefresh === true,
+            });
+            return { id: spec.id, value };
+          } catch (error) {
+            if (spec.optional) return { id: spec.id, value: null };
+            throw error;
+          }
+        }),
+      );
+
+      if (current !== token) return;
+
+      const data: Record<string, unknown> = { ...(seeded ?? {}) };
+      let error: string | null = null;
+      let errorKind: string | null = null;
+      for (const result of results) {
+        if (result.status === 'fulfilled') data[result.value.id] = result.value.value;
+        else if (!error) {
+          error = errorMessage(result.reason);
+          const kind = (result.reason as { kind?: unknown } | null)?.kind;
+          errorKind = typeof kind === 'string' ? kind : null;
         }
-      }),
-    );
-
-    if (current !== token) return;
-
-    const data: Record<string, unknown> = { ...(seeded ?? {}) };
-    let error: string | null = null;
-    let errorKind: string | null = null;
-    for (const result of results) {
-      if (result.status === 'fulfilled') data[result.value.id] = result.value.value;
-      else if (!error) {
-        error = errorMessage(result.reason);
-        const kind = (result.reason as { kind?: unknown } | null)?.kind;
-        errorKind = typeof kind === 'string' ? kind : null;
       }
-    }
 
-    state.data = data;
-    state.error = error;
-    state.errorKind = errorKind;
-    state.loading = false;
-    updating.value = false;
-    hasRendered.value = true;
-    inFlight = '';
-
-    // Only a successful load counts as fresh, so failed pages retry on return.
-    if (!error) {
-      activeSignature = sig;
-      activeLoadedAt = Date.now();
+      state.data = data;
+      state.error = error;
+      state.errorKind = errorKind;
+      state.loading = false;
+      hasRendered.value = true;
+    } finally {
+      if (background) loading.endRefresh();
+      // A newer reload owns the flags when it superseded this one.
+      if (current === token) {
+        updating.value = false;
+        inFlight = '';
+      }
     }
   }
 
-  /** Public refresh: always re-fetches, never consumes a hand-off snapshot. */
-  const reload = (): Promise<void> => runReload(false);
+  /** Public refresh: bypasses store/BFF caches and never consumes a hand-off snapshot. */
+  const reload = (forceRefresh = false): Promise<void> => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    return runReload(false, forceRefresh);
+  };
 
-  onMounted(() => maybeReload(true));
-  // KeepAlive 页面重新激活时复用缓存；过期则后台刷新（保留旧内容）。
-  onActivated(maybeReload);
+  onMounted(() => {
+    maybeReload(true);
+    queueMicrotask(() => {
+      initialActivation = false;
+    });
+  });
+  // KeepAlive 页面重新激活时先保留旧内容，再按数据源 TTL 静默校验新鲜度。
+  // 与 watch 合并到同一个防抖窗口，避免激活瞬间重复取数。
+  onActivated(() => {
+    if (initialActivation) return;
+    debouncedMaybeReload();
+  });
 
   /**
    * 防抖重载：watch 会在 route.fullPath / settings.* 每次变化时触发，

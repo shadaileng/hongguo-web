@@ -14,8 +14,20 @@ const loading = useLoadingStore();
 const ui = useUiStore();
 const route = useRoute();
 
-/** Debounced so quick cached responses don't flash the indicator. */
-const showLoading = useDelayedFlag(() => loading.active);
+/**
+ * Page revalidation is tracked separately from network requests: a cached
+ * refresh can finish without any HTTP call, so it must still be visible.
+ * Both flags keep the indicator up briefly so quick refreshes are noticeable.
+ */
+const showRefreshing = useDelayedFlag(() => loading.isRefreshing, {
+  showDelay: 0,
+  minVisible: 700,
+});
+const showLoading = useDelayedFlag(() => loading.busy, {
+  showDelay: 0,
+  minVisible: 700,
+});
+const loadingLabel = computed(() => (showRefreshing.value ? '正在更新…' : '加载中…'));
 
 /** Immersive mode hides the global header/footer so the page fills the viewport. */
 const immersive = computed(() => ui.immersive);
@@ -37,7 +49,7 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
 
 <template>
   <div class="flex min-h-screen flex-col" :class="immersive ? 'app-immersive' : ''">
-    <GlobalLoadingBar :visible="showLoading" />
+    <GlobalLoadingBar :visible="showLoading" :label="loadingLabel" />
 
     <header v-if="!immersive" class="sticky top-0 z-30 border-b border-line bg-app">
       <div class="mx-auto flex w-full max-w-7xl items-center gap-4 px-4 py-3 sm:px-6 lg:px-8">

@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia';
 import type { PlaySource, SourceId } from '@hongguo/core';
 import { getApi } from '../services/client';
+import { isFreshEntry } from './cache-freshness';
 
 export interface PlayEntry {
   source: PlaySource | null;
   loading: boolean;
   error: string | null;
+  loadedAt: number;
 }
 
 export interface PlayResolveInput {
@@ -21,7 +23,7 @@ export function playEntryKey(vid: string, source?: SourceId, quality?: string): 
   return [vid, source ?? '', quality ?? ''].join('|');
 }
 
-function isFresh(source: PlaySource | null | undefined): source is PlaySource {
+function isSourceAlive(source: PlaySource | null | undefined): source is PlaySource {
   return Boolean(source && (source.expiresAt === null || source.expiresAt > Date.now()));
 }
 
@@ -35,10 +37,16 @@ export const usePlayStore = defineStore('play', {
       if (!vid) throw new Error('缺少分集视频 ID');
       const key = playEntryKey(vid, input.source, input.quality);
       const existing = this.entries[key];
-      if (existing && isFresh(existing.source) && !input.forceRefresh) return existing.source;
+      if (
+        existing &&
+        isSourceAlive(existing.source) &&
+        isFreshEntry(existing, input.forceRefresh)
+      ) {
+        return existing.source;
+      }
 
       // Never keep the previous source visible while a new one is resolving.
-      this.entries[key] = { source: null, loading: true, error: null };
+      this.entries[key] = { source: null, loading: true, error: null, loadedAt: 0 };
       try {
         const source = await getApi().getPlaySource({
           vid,
@@ -47,11 +55,11 @@ export const usePlayStore = defineStore('play', {
           quality: input.quality,
           forceRefresh: input.forceRefresh,
         });
-        this.entries[key] = { source, loading: false, error: null };
+        this.entries[key] = { source, loading: false, error: null, loadedAt: Date.now() };
         return source;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.entries[key] = { source: null, loading: false, error: message };
+        this.entries[key] = { source: null, loading: false, error: message, loadedAt: 0 };
         throw error;
       }
     },

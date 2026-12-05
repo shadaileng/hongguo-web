@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.18.3] - 2026-12-05
+
+### Changed
+
+- 全局加载指示更明显：顶部进度条加粗并增强光晕，右下角胶囊改为高对比实心样式；后台刷新显示「正在更新…」，最少展示 700ms。
+- 页面后台刷新（包括全部命中前端缓存、零网络请求的场景）现在也会点亮全局指示器，不再因为 80ms 延迟或请求过快而看不见。
+- Web 新增 2 例加载计数单测，全仓测试 142 → 144。
+
+## [0.18.2] - 2026-12-05
+
+### Fixed
+
+- 修复页面间跳转长期显示旧数据：移除页面级 5 分钟 TTL 门控，KeepAlive 页面每次激活都校验数据源新鲜度；目录/搜索/详情/播放 store 统一按 30 秒 TTL 复用或后台刷新，保留旧内容并显示顶部进度条。
+- 手动「刷新 / 重试」现在把 `forceRefresh` 贯通到 data source → store → API `?refresh=1`，穿透前端与服务端 TTL 缓存；修正 `detail.invalidate(seriesId)` 与缓存键 `${source}:${seriesId}` 不匹配导致的失效失败。
+- Web 新增 4 例缓存新鲜度单测，全仓测试 138 → 142。
+
 ## [0.18.1] - 2026-12-05
 
 ### Fixed

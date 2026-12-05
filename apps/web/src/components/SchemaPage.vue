@@ -102,7 +102,7 @@ watch(
         <button
           type="button"
           class="focus-ring rounded-full bg-accent px-4 py-2 text-sm font-medium text-white shadow-glow transition hover:bg-accent-strong"
-          @click="reload"
+          @click="reload(true)"
         >
           重试
         </button>

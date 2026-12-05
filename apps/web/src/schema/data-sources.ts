@@ -68,17 +68,23 @@ export const dataSources: DataSourceRegistry = {
       text(params.q),
       number(params.page, 1),
       text(params.source, 'hongguo') as import('@hongguo/core').SourceId,
+      Boolean(params.forceRefresh),
     ),
 
   'detail.episodes': (params) =>
     useDetailStore(pinia).load(
       text(params.seriesId),
       text(params.source, 'hongguo') as import('@hongguo/core').SourceId,
+      Boolean(params.forceRefresh),
     ),
 
   'detail.episodeAt': async (params) => {
     const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
-    const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
+    const detail = await useDetailStore(pinia).load(
+      text(params.seriesId),
+      source,
+      Boolean(params.forceRefresh),
+    );
     return episodeAt(detail, text(params.vid));
   },
 
@@ -88,7 +94,11 @@ export const dataSources: DataSourceRegistry = {
    */
   'detail.nextEpisode': async (params) => {
     const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
-    const detail = await useDetailStore(pinia).load(text(params.seriesId), source);
+    const detail = await useDetailStore(pinia).load(
+      text(params.seriesId),
+      source,
+      Boolean(params.forceRefresh),
+    );
     return nextEpisode(detail, text(params.vid));
   },
 

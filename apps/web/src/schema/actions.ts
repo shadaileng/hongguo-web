@@ -24,7 +24,7 @@ function cleanQuery(query: Record<string, unknown> | undefined): Record<string, 
 }
 
 export function useSchemaActions(
-  reload: () => Promise<void>,
+  reload: (forceRefresh?: boolean) => Promise<void>,
   ctx: ComputedRef<RuntimeContext>,
 ): ActionDispatch {
   const router = useRouter();
@@ -123,7 +123,7 @@ export function useSchemaActions(
           break;
         }
         case 'refresh':
-          void reload();
+          void reload(true);
           break;
         case 'favorite': {
           const seriesId = String(resolveValue(item.to, merged, ctx.value) ?? '');
