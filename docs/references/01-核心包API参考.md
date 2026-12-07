@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.19 |
+> | 文档版本 | v1.0.20 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-05 |
+> | 最后更新 | 2026-12-07 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-07 | v1.0.20 | §9.3 动作类型对齐当前实现，新增 `remove-favorite`（我的页双 tab 时间轴，[20 号方案](../plans/20-历史与收藏统一时间轴方案.md)） |
 > | 2026-12-05 | v1.0.19 | §3/§10 补充 `listSeriesPlan()` 与 `GET /api/series/plan/:seriesId`：官方系列季列表 |
 > | 2026-12-05 | v1.0.18 | §3 补充 `seriesBaseMatches()`：同系列标题允许省略副标题（前缀变体），修复短标题续集被漏掉 |
 > | 2026-12-05 | v1.0.17 | §3 补充 `seriesStatusBadge()`：`series_status > 1` 映射为「预约」徽章，`1` / `0` / 未知值不显示 |
@@ -411,7 +412,12 @@ interface SchemaCondition { path: string; op?: SchemaConditionOp; value?: Schema
 ### 9.3 动作
 
 ```ts
-type SchemaActionType = 'navigate' | 'search' | 'play' | 'set' | 'refresh' | 'back';
+type SchemaActionType =
+  | 'navigate' | 'search' | 'play' | 'set' | 'refresh' | 'back'
+  | 'favorite' | 'find-sequels' | 'play-next'
+  | 'remove-history' | 'remove-favorite' | 'check-updates'
+  | 'select-schema' | 'draft-schema' | 'save-schema' | 'reset-schema'
+  | 'load-schema-remote' | 'toggle-fullscreen';
 
 interface SchemaAction {
   type: SchemaActionType;

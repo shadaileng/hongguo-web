@@ -24,6 +24,7 @@ export type SchemaActionType =
   | 'find-sequels'
   | 'play-next'
   | 'remove-history'
+  | 'remove-favorite'
   | 'check-updates'
   | 'select-schema'
   | 'draft-schema'

@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.20.3] - 2026-12-07
+
+### Changed
+
+- 优化「我的」页收藏 tab 布局：「检查更新」按钮收进「我的收藏」标题行右侧；「追剧更新」改为收藏区内的紧凑提示，仅在有新集或新季时出现，不再显示空白区块。
+
+## [0.20.2] - 2026-12-07
+
+### Changed
+
+- 「检查更新」按钮与「追剧更新」区块移入「我的」页的收藏 tab，不再在历史 tab 显示。
+
+## [0.20.1] - 2026-12-07
+
+### Fixed
+
+- 修复「我的」页点击「历史」tab 后 URL 变为 `?tab=history` 但内容仍显示收藏：`library.read` 数据源此前未接收 `tab` 参数，`activeTab` 始终回退到收藏；现已绑定 `$route.query.tab` 并补 schema 断言。
+
+## [0.20.0] - 2026-12-07
+
+### Added
+
+- 「我的」页新增收藏/历史双 tab，两个 tab 均用 `HistoryTimeline` 按「今天 / 昨天 / 更早」分组；收藏与历史可分别单条移除。
+
+### Changed
+
+- 删除独立历史页 Schema 与路由；`/history` 重定向到 `/library?tab=history`，顶部导航「历史」改为「我的」。
+- `SCHEMA_VERSION` 升至 1.4.0，内置页面 Schema 由 9 份调整为 8 份；Schema 单测增至 14，全仓 149/149。
+
 ## [0.19.2] - 2026-12-05
 
 ### Fixed

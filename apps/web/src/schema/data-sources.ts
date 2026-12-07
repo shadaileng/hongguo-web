@@ -14,7 +14,7 @@ import { usePlayStore } from '../stores/play';
 import { useSettingsStore } from '../stores/settings';
 import { useSequelStore } from '../stores/sequels';
 import { getApi } from '../services/client';
-import { useLibraryStore } from '../stores/library';
+import { useLibraryStore, type LibraryItem } from '../stores/library';
 import { useSchemaEditorStore } from '../stores/schema-editor';
 
 function text(value: unknown, fallback = ''): string {
@@ -194,28 +194,34 @@ export const dataSources: DataSourceRegistry = {
     return result;
   },
 
-  'library.read': async () => {
+  'library.read': async (params: Record<string, unknown>) => {
     const library = useLibraryStore(pinia);
+    const requested = typeof params.tab === 'string' ? params.tab : '';
+    const activeTab = requested === 'favorites' || requested === 'history' ? requested : 'favorites';
+    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '' });
     return {
-      favorites: { items: [...library.favorites] },
-      history: { items: [...library.history] },
+      activeTab,
+      favorites: { items: library.favorites.map(withSource) },
+      history: { items: library.history.map(withSource) },
     };
   },
 
   'library.updates': async () => {
     const library = useLibraryStore(pinia);
+    const items = library.favorites.slice(0, 20).map((item) => {
+      const update = library.updates[`hongguo:${item.seriesId}`]
+        ?? library.updates[`${item.tags[0] ?? 'hongguo'}:${item.seriesId}`];
+      return {
+        seriesId: item.seriesId,
+        title: item.title,
+        newEpisodes: update?.newEpisodes ?? 0,
+        sequels: update?.sequels ?? [],
+      };
+    });
     return {
       lastCheckAt: library.lastCheckAt,
-      items: library.favorites.slice(0, 20).map((item) => {
-        const update = library.updates[`hongguo:${item.seriesId}`]
-          ?? library.updates[`${item.tags[0] ?? 'hongguo'}:${item.seriesId}`];
-        return {
-          seriesId: item.seriesId,
-          title: item.title,
-          newEpisodes: update?.newEpisodes ?? 0,
-          sequels: update?.sequels ?? [],
-        };
-      }),
+      hasUpdates: items.some((item) => item.newEpisodes > 0 || item.sequels.length > 0),
+      items,
     };
   },
 
@@ -223,7 +229,7 @@ export const dataSources: DataSourceRegistry = {
     const editor = useSchemaEditorStore(pinia);
     return {
       pages: {
-        items: ['home', 'search', 'detail', 'play', 'library', 'history', 'settings'].map((id) => ({
+        items: ['home', 'search', 'detail', 'play', 'library', 'settings'].map((id) => ({
           value: id,
           label: id,
         })),

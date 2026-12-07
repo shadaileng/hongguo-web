@@ -10,7 +10,7 @@ const router = createRouter({
     { path: '/detail/:id', name: 'detail', component: SchemaPage, props: { schemaId: 'detail' } },
     { path: '/play/:id/:vid', name: 'play', component: SchemaPage, props: { schemaId: 'play' } },
     { path: '/library', name: 'library', component: SchemaPage, props: { schemaId: 'library' } },
-    { path: '/history', name: 'history', component: SchemaPage, props: { schemaId: 'history' } },
+    { path: '/history', redirect: () => ({ path: '/library', query: { tab: 'history' } }) },
     { path: '/editor', name: 'editor', component: SchemaPage, props: { schemaId: 'editor' } },
     { path: '/settings', name: 'settings', component: SchemaPage, props: { schemaId: 'settings' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -122,6 +122,15 @@ export function useSchemaActions(
           void reload();
           break;
         }
+        case 'remove-favorite': {
+          const payload = event as { seriesId?: unknown } | undefined;
+          const seriesId = String(payload?.seriesId ?? scope.seriesId ?? '');
+          if (!seriesId) break;
+          library.removeFavorite(seriesId);
+          toast.success('已取消收藏');
+          void reload();
+          break;
+        }
         case 'refresh':
           void reload(true);
           break;

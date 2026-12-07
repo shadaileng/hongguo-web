@@ -6,6 +6,6 @@ export interface AppNavItem {
 export const appNav: AppNavItem[] = [
   { label: '发现', to: '/' },
   { label: '搜索', to: '/search' },
-  { label: '历史', to: '/history' },
+  { label: '我的', to: '/library' },
   { label: '设置', to: '/settings' },
 ];

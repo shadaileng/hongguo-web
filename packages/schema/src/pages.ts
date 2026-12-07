@@ -906,100 +906,113 @@ export const libraryPage: PageSchema = {
   id: 'library',
   route: '/library',
   title: '我的',
-  description: '收藏与观看历史保存在本地浏览器，不依赖上游账号。',
+  description: '收藏与观看历史保存在本地浏览器，以时间轴展示，不依赖上游账号。',
   data: [
-    { id: 'library', source: 'library.read', params: {} },
+    { id: 'library', source: 'library.read', params: { tab: '$route.query.tab' } },
     { id: 'updates', source: 'library.updates' },
   ],
   layout: {
     type: 'page',
     children: [
       {
-        type: 'row',
-        props: { gap: 'sm', wrap: true },
-        children: [
-          {
-            type: 'button',
-            props: { label: '检查更新', variant: 'secondary' },
-            on: { click: { type: 'check-updates' } },
-          },
-        ],
-      },
-      {
-        type: 'section',
-        props: { title: '追剧更新', description: '新集与新季基于本机收藏记录，每 6 小时检查一次。' },
-        when: { path: 'data.updates.items', op: 'notEmpty' },
-        children: [
-          {
-            type: 'text',
-            repeat: { over: '$data.updates.items', as: 'item' },
-            when: { path: 'item.newEpisodes', op: 'gt', value: 0 },
-            props: { text: '{$item.title} · 新增 {$item.newEpisodes} 集', tone: 'muted' },
-          },
-          {
-            type: 'text',
-            repeat: { over: '$data.updates.items', as: 'item' },
-            when: { path: 'item.sequels', op: 'notEmpty' },
-            props: { text: '{$item.title} · 发现新季', tone: 'muted' },
-          },
-        ],
-      },
-      {
-        type: 'section',
-        props: { title: '我的收藏', description: '在详情页点击「收藏」即可加入。' },
-        children: [cardGrid('library.favorites', '暂无收藏，可在详情页点击「收藏」')],
-      },
-      {
-        type: 'section',
-        props: { title: '最近观看', description: '最多保留 30 条，仅存于本机。' },
-        children: [cardGrid('library.history', '暂无观看历史')],
-      },
-    ],
-  },
-};
-
-export const historyPage: PageSchema = {
-  id: 'history',
-  route: '/history',
-  title: '历史',
-  description: '播放页「观看历史」按天分组展示，支持跳转回看与单条移除。',
-  data: [{ id: 'library', source: 'library.read', params: {} }],
-  layout: {
-    type: 'page',
-    children: [
-      {
         type: 'hero',
         props: {
-          eyebrow: '本机记录 · 仅保留最近 30 条',
-          title: '历史记录',
-          subtitle: '按「今天 / 昨天 / 更早」分组，点击卡片回到该剧详情，点右上角 ✕ 单独移除。',
+          eyebrow: '本机记录 · 收藏最多 100 条 / 历史最多 30 条',
+          title: '我的记录',
+          subtitle: '用下方标签切换「收藏」与「历史」，两者都按今天 / 昨天 / 更早分组；点卡片回到详情，点 ✕ 单独移除。',
+        },
+      },
+      {
+        type: 'tab-bar',
+        props: {
+          tabs: [
+            { value: 'favorites', label: '收藏' },
+            { value: 'history', label: '历史' },
+          ],
+          active: '$data.library.activeTab',
+        },
+        on: {
+          change: {
+            type: 'navigate',
+            to: '/library',
+            query: { tab: '{$event.value}' },
+          },
         },
       },
       {
         type: 'section',
-        props: { title: '全部历史', description: '按时间倒序，最新在最前。' },
+        props: { title: '我的收藏', description: '在详情页点击「收藏」即可加入，按加入时间倒序。' },
+        when: { path: 'data.library.activeTab', op: 'eq', value: 'favorites' },
+        slots: {
+          actions: {
+            type: 'button',
+            props: { label: '检查更新', variant: 'secondary' },
+            on: { click: { type: 'check-updates' } },
+          },
+        },
+        children: [
+          {
+            type: 'stack',
+            props: { gap: 'sm' },
+            class: 'mb-6',
+            when: { path: 'data.updates.hasUpdates', op: 'truthy' },
+            children: [
+              {
+                type: 'heading',
+                props: { text: '追剧更新', level: 3 },
+              },
+              {
+                type: 'text',
+                repeat: { over: '$data.updates.items', as: 'item' },
+                when: { path: 'item.newEpisodes', op: 'gt', value: 0 },
+                props: { text: '{$item.title} · 新增 {$item.newEpisodes} 集', tone: 'muted' },
+              },
+              {
+                type: 'text',
+                repeat: { over: '$data.updates.items', as: 'item' },
+                when: { path: 'item.sequels', op: 'notEmpty' },
+                props: { text: '{$item.title} · 发现新季', tone: 'muted' },
+              },
+            ],
+          },
+          {
+            type: 'history-timeline',
+            props: {
+              items: '$data.library.favorites.items',
+              activeSeriesId: '',
+              emptyMessage: '暂无收藏，可在详情页点击「收藏」加入',
+              removeTitle: '移除这条收藏',
+            },
+            on: {
+              open: { type: 'navigate', to: '/detail/{$event.seriesId}' },
+              remove: { type: 'remove-favorite' },
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '最近观看', description: '最多保留 30 条，仅存于本机。' },
+        when: { path: 'data.library.activeTab', op: 'eq', value: 'history' },
         children: [
           {
             type: 'history-timeline',
             props: {
               items: '$data.library.history.items',
               activeSeriesId: '',
+              emptyMessage: '暂无观看历史',
+              removeTitle: '移除这条历史',
             },
             on: {
-              open: {
-                type: 'navigate',
-                to: '/detail/{$event.seriesId}',
-              },
-              remove: {
-                type: 'remove-history',
-              },
+              open: { type: 'navigate', to: '/detail/{$event.seriesId}' },
+              remove: { type: 'remove-history' },
             },
           },
         ],
       },
       {
         type: 'text',
-        props: { text: '仅在本浏览器保留，清除网站数据后历史记录会一并丢失。', tone: 'muted' },
+        props: { text: '仅在本浏览器保留，清除网站数据后收藏与历史会一并丢失。', tone: 'muted' },
       },
     ],
   },
@@ -1113,7 +1126,6 @@ export const pageSchemas: PageSchema[] = [
   detailPage,
   playPage,
   libraryPage,
-  historyPage,
   editorPage,
   settingsPage,
 ];

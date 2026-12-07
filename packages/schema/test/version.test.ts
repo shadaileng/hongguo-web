@@ -12,8 +12,8 @@ const minimal = {
 };
 
 test('all built-in pages validate', () => {
-  assert.ok(SCHEMA_VERSION);
-  assert.equal(pageSchemas.length, 9);
+  assert.equal(SCHEMA_VERSION, '1.4.0');
+  assert.equal(pageSchemas.length, 8);
   for (const page of pageSchemas) {
     assert.ok(validatePageSchema(page), page.id);
   }

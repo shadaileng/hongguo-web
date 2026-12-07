@@ -8,13 +8,13 @@
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
 - 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、账号、自动更新、安装包）。
 - 不使用任何登录、付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.19.2`；Schema 文档版本 `SCHEMA_VERSION = '1.3.0'`。
+- 当前版本 `0.20.3`；Schema 文档版本 `SCHEMA_VERSION = '1.4.0'`。
 
 ## 2. 技术栈与目录
 
 ```text
 packages/core       @hongguo/core        框架无关的解析核心（端口 + providers + service 编排）
-packages/schema     @hongguo/schema       9 份页面 Schema、动作、节点注册表、版本校验
+packages/schema     @hongguo/schema       8 份页面 Schema、动作、节点注册表、版本校验
 packages/signing    @hongguo/signing      Node-only 设备注册、V5 签名、解密与媒体代理
 packages/client     @hongguo/client       浏览器/BFF REST 客户端（BffClient）
 apps/server         @hongguo/server       Express BFF（/api/*，缓存 / 限流 / SSRF 防护）
@@ -64,7 +64,7 @@ pnpm run docker:logs
 
 ### 4.2 Schema 运行时
 
-- `packages/schema/src/pages.ts` 定义 9 个页面：`home`、`catalog`、`search`、`detail`、`play`、`library`、`history`、`editor`、`settings`。
+- `packages/schema/src/pages.ts` 定义 8 个页面：`home`、`catalog`、`search`、`detail`、`play`、`library`、`editor`、`settings`；`/history` 重定向到 `/library?tab=history`。
 - `apps/web` 的所有路由都复用 `SchemaPage.vue`，通过 `props.schemaId` 选择 schema；`App.vue` 用 `<KeepAlive :max="8">` 按路由名缓存。
 - 渲染管线：`when → repeat → props → on → slots`；`registry.ts` 把节点 `type` 映射到 Vue 组件；`data-sources.ts` 把命名数据源映射到 Pinia store。新增页面通常只改 `pages.ts`。
 - 远程/编辑器的 schema 必须先经 `validatePageSchema()` / `validateSchemaDocument()` 校验；危险节点类型（`script`/`iframe`/`v-html` 等）被拒绝。
@@ -163,8 +163,8 @@ pnpm run docker:logs
 
 ## 9. 当前状态快照（2026-12-05）
 
-- 版本 `0.19.2`，Schema `1.3.0`，文档版本关联 v1.90.0。
-- 测试 **148/148**（core 60 + schema 13 + signing 69 + web 6，构建后）。
+- 版本 `0.20.3`，Schema `1.4.0`，文档版本关联 v1.91.3。
+- 测试 **149/149**（core 60 + schema 14 + signing 69 + web 6，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
-- 已完成：9 页 Schema 路由、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、历史时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署。
+- 已完成：8 页 Schema 路由、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署。
 - 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行。

@@ -22,8 +22,14 @@ const props = withDefaults(
     items?: TimelineItem[];
     activeSeriesId?: string;
     actions?: ActionMap;
+    emptyMessage?: string;
+    removeTitle?: string;
   }>(),
-  { activeSeriesId: '' },
+  {
+    activeSeriesId: '',
+    emptyMessage: '暂无观看历史',
+    removeTitle: '移除这条历史',
+  },
 );
 
 function open(item: TimelineItem): void {
@@ -209,7 +215,7 @@ function markFailed(seriesId: string): void {
               class="focus-ring absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-slate-300 opacity-0 transition group-hover:opacity-100 hover:bg-black/80 hover:text-white focus:opacity-100"
               role="button"
               tabindex="0"
-              title="移除这条历史"
+              :title="removeTitle"
               @click.prevent.stop="remove(item)"
               @keydown.enter.prevent.stop="remove(item)"
               @keydown.space.prevent.stop="remove(item)"
@@ -248,6 +254,6 @@ function markFailed(seriesId: string): void {
     v-else
     class="rounded-2xl border border-dashed border-line bg-surface/60 px-6 py-10 text-center text-sm text-muted"
   >
-    暂无观看历史
+    {{ emptyMessage }}
   </div>
 </template>

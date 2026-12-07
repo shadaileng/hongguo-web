@@ -209,6 +209,10 @@ export const useLibraryStore = defineStore('library', {
       this.history = this.history.filter((item) => item.seriesId !== seriesId);
       this.persist();
     },
+    removeFavorite(seriesId: string): void {
+      this.favorites = this.favorites.filter((item) => item.seriesId !== seriesId);
+      this.persist();
+    },
     clear(): void {
       this.$state = emptyState();
 

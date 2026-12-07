@@ -285,3 +285,71 @@ test('catalog page lists a category with pagination and a 更多 entry point', (
   const newSection = sections.find((node) => node.props?.title === '近期上新');
   assert.equal(findNode(newSection?.children as SchemaNode[] | undefined, 'pagination'), null);
 });
+
+test('library page shows favorites and history as tabbed timelines', () => {
+  const library = pageSchemas.find((page) => page.id === 'library');
+  assert.ok(library, 'library page exists');
+  assert.equal(pageSchemas.some((page) => page.id === 'history'), false, 'history page removed');
+
+  const readSpec = library.data.find((spec) => spec.id === 'library');
+  assert.ok(readSpec, 'library.read data source exists');
+  assert.deepEqual(readSpec.params, { tab: '$route.query.tab' }, 'tab query drives activeTab');
+
+  const tabBar = findNode(library.layout.children as SchemaNode[], 'tab-bar');
+  assert.ok(tabBar, 'tab-bar node exists');
+  const tabs = tabBar.props?.tabs as Array<{ value: string; label: string }>;
+  assert.deepEqual(
+    tabs.map((item) => item.value),
+    ['favorites', 'history'],
+  );
+  assert.deepEqual(
+    tabs.map((item) => item.label),
+    ['收藏', '历史'],
+  );
+  assert.equal(tabBar.props?.active, '$data.library.activeTab');
+  assert.deepEqual(tabBar.on?.change, {
+    type: 'navigate',
+    to: '/library',
+    query: { tab: '{$event.value}' },
+  });
+
+  const sections = (library.layout.children as SchemaNode[]).filter((node) => node.type === 'section');
+  assert.equal(sections.length, 2, 'no standalone updates section');
+  const favorites = sections.find((node) => node.props?.title === '我的收藏');
+  const history = sections.find((node) => node.props?.title === '最近观看');
+  assert.ok(favorites && history, 'two timeline sections exist');
+  assert.deepEqual(favorites.when, { path: 'data.library.activeTab', op: 'eq', value: 'favorites' });
+  assert.deepEqual(history.when, { path: 'data.library.activeTab', op: 'eq', value: 'history' });
+
+  const checkAction = favorites.slots?.actions as SchemaNode | undefined;
+  assert.ok(checkAction, 'check-updates button lives in favorites section actions');
+  assert.equal(checkAction.type, 'button');
+  assert.equal(checkAction.props?.label, '检查更新');
+  assert.deepEqual(checkAction.on?.click, { type: 'check-updates' });
+
+  const updateStack = findNode(favorites.children as SchemaNode[], 'stack');
+  assert.ok(updateStack, 'updates hint lives inside favorites section');
+  assert.deepEqual(updateStack.when, { path: 'data.updates.hasUpdates', op: 'truthy' });
+  const updateHeading = findNode(updateStack.children as SchemaNode[], 'heading');
+  assert.equal(updateHeading?.props?.text, '追剧更新');
+  assert.equal(updateHeading?.props?.level, 3);
+
+  const timelines = [
+    findNode(favorites.children as SchemaNode[], 'history-timeline'),
+    findNode(history.children as SchemaNode[], 'history-timeline'),
+  ];
+  assert.deepEqual(
+    timelines.map((node) => node?.props?.items),
+    ['$data.library.favorites.items', '$data.library.history.items'],
+  );
+  const removeType = (node: SchemaNode | null): string | undefined => {
+    const action = node?.on?.remove;
+    return Array.isArray(action) ? action[0]?.type : action?.type;
+  };
+  const openTo = (node: SchemaNode | null): string | undefined => {
+    const action = node?.on?.open;
+    return Array.isArray(action) ? action[0]?.to : action?.to;
+  };
+  assert.deepEqual(timelines.map(removeType), ['remove-favorite', 'remove-history']);
+  assert.deepEqual(timelines.map(openTo), ['/detail/{$event.seriesId}', '/detail/{$event.seriesId}']);
+});
