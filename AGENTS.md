@@ -8,7 +8,7 @@
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
 - 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、自动更新、安装包）。
 - 本项目自建用户模块，支持账号密码 / TOTP 二选一登录；不接入上游账号，不使用付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.24.0`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
+- 当前版本 `0.24.1`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
 
 ## 2. 技术栈与目录
 
@@ -37,10 +37,11 @@ pnpm run stop:dry     # 只列出将被停止的进程
 
 pnpm run build:packages  # 仅构建 packages/*（修改 packages 源码后必须执行）
 pnpm run build           # packages + server 类型检查 + web 构建
-pnpm test                # 全仓单测：core 49 + schema 9 + signing 55 = 113
+pnpm test                # 全仓单测：core 62 + schema 16 + signing 69 + server 4 + web 14 = 165
 pnpm run typecheck       # 全仓类型检查
 pnpm run check:port      # 静态核对原项目移植进度（不启动服务）
 pnpm run check:decoder   # 仅检查/准备 Python 解码环境
+pnpm run check:degradation # 后端故障注入检测（内存 stub SDK/V5/公开全挂，不启动服务）
 pnpm run verify:e2e      # 端到端验收（搜索/详情/续作/SDK/解密/取源耗时）
 pnpm run check:signed    # 逐路由诊断 V5 签名链路（不打印 URL/身份/密钥）
 pnpm run docs:dev / docs:build / docs:preview
@@ -154,6 +155,7 @@ pnpm run docker:logs
 | 现象 | 先看 |
 |---|---|
 | `pnpm test` 报 `ERR_MODULE_NOT_FOUND` | 先 `pnpm run build:packages`，再 `pnpm test` |
+| 播放中上游全挂、播放器消失 | `pnpm run check:degradation`；`play:stale-fallback` 日志；`docs/plans/23` 3.1 / 3.5 |
 | 详情只有 5 集 | `/api/config` 的 `signedPlayback` 是否为 true；`detail:episode-list-merged` 日志 |
 | 第 6 集起播不了 | `/api/config` 的 `pythonDecoder`；日志中的 `PYTHON_DECODER_*` / `EMPTY_RESPONSE` |
 | 签名路由解析出 0 个 option | `parseSignedPlayResponse` 对 `video_model` 字符串 / `video_list` 数组的兼容；`LOG_LEVEL=debug` 的 `play:bridge-*` |
@@ -165,10 +167,10 @@ pnpm run docker:logs
 
 更多排障见 `docs/guides/01-本地开发与运行.md`。
 
-## 9. 当前状态快照（2026-12-07）
+## 9. 当前状态快照（2026-12-08）
 
-- 版本 `0.24.0`，Schema `1.6.0`，文档版本关联 v1.95.0。
-- 测试 **156/156**（core 60 + schema 15 + signing 69 + server 4 + web 8，构建后）。
+- 版本 `0.24.1`，Schema `1.6.0`，文档版本关联 v1.97.0。
+- 测试 **165/165**（core 62 + schema 16 + signing 69 + server 4 + web 14，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
-- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理。
+- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测。
 - 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认。

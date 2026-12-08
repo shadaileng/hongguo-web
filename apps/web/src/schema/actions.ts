@@ -92,8 +92,20 @@ export function useSchemaActions(
             if (!seriesId || !vid) return;
             const settings = useSettingsStore(pinia);
             if (!settings.autoplayNext) return;
-            const detail = await useDetailStore(pinia).load(seriesId, settings.source);
+            let detail: DramaDetail;
+            try {
+              detail = await useDetailStore(pinia).load(seriesId, settings.source);
+            } catch {
+              toast.info('当前分集信息不可用，请稍后重试');
+              return;
+            }
             const index = detail.episodes.findIndex((item) => item.vid === vid);
+            // A missing current episode must never resolve to episodes[0]:
+            // a degraded 5-episode list would send the viewer back to episode 1.
+            if (index < 0) {
+              toast.info('当前分集信息不可用，请返回详情重新进入');
+              return;
+            }
             const next = detail.episodes[index + 1];
             if (!next) {
               toast.info('已经是最后一集');

@@ -116,6 +116,9 @@ export class HongguoService {
   private readonly detailTtlMs: number;
   private readonly playTtlMs: number;
   private readonly episodeListPort: EpisodeListPort | undefined;
+  /** Last full episode list per series, kept across TTL expiry so a degraded
+   *  guest list cannot overwrite it while playback is in progress. */
+  private readonly lastGoodDetails = new Map<string, DramaDetail>();
 
   constructor(options: HongguoServiceOptions) {
     this.http = options.http;
@@ -133,6 +136,7 @@ export class HongguoService {
 
   clearCache(): void {
     this.cache.clear();
+    this.lastGoodDetails.clear();
   }
 
   async listCatalog(query: CatalogQuery = {}): Promise<CatalogResult> {
@@ -534,10 +538,26 @@ export class HongguoService {
       if (merged.total > detail.total) {
         this.logger.debug('detail:episode-list-merged', `${detail.total}->${merged.total}`);
       }
+      if (merged.episodes.length > detail.episodes.length) {
+        this.lastGoodDetails.delete(detail.seriesId);
+        this.lastGoodDetails.set(detail.seriesId, merged);
+        if (this.lastGoodDetails.size > 64) {
+          const oldest = this.lastGoodDetails.keys().next().value;
+          if (oldest !== undefined) this.lastGoodDetails.delete(oldest);
+        }
+      }
       return merged;
     } catch (error) {
       const label = episodeListErrorLabel(error);
       this.logger.warn(`detail:episode-list-fallback ${label}`);
+      const lastGood = this.lastGoodDetails.get(detail.seriesId);
+      if (lastGood && lastGood.episodes.length > detail.episodes.length) {
+        this.logger.debug('detail:episode-list-reused', `${detail.episodes.length}->${lastGood.episodes.length}`);
+        return {
+          ...lastGood,
+          episodeListFallback: `官方全集列表暂不可用（${label}），当前继续显示已缓存的完整集数`,
+        };
+      }
       return {
         ...detail,
         episodeListFallback: `官方全集列表暂不可用（${label}），当前仅显示公开可见集数`,

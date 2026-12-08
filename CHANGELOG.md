@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.24.1] - 2026-12-08
+
+### Added
+
+- 新增 `pnpm run check:degradation` 后端故障注入检测：内存 stub 掉 SDK / V5 / 公开三条链路，验证全挂时 stale 兜底与无缓存仍抛错，3/3 通过。
+- `createSignedPlaybackBridge` 新增可选 `playOptionsFetcher` 注入点，仅供故障注入测试使用，生产默认行为不变。
+- 新增 `docs/plans/23-上游全链路故障播放降级方案.md`。
+
+### Changed
+
+- 全仓测试增至 165/165（core 62 + schema 16 + signing 69 + server 4 + web 14）。
+
+### Fixed
+
+- 修复上游全链路故障导致播放中断：同 key 刷新失败时保留仍有效的旧播放源（媒体代理 token 5 分钟内有效）并标记 stale，不再整页报错或卸载播放器。
+- 修复签名集数接口失败时用公开 5 集覆盖完整集数：core 保留上次完整集数快照，前端 detail store 拒绝降级覆盖，保住 `appVid` 与连播链。
+- 修复自动连播在找不到当前集时误跳第 1 集（`findIndex === -1`）的问题。
+- BFF 在三链路全失败时，若旧媒体 token 仍有效则返回旧播放源（stale-if-error），否则维持原有错误语义。
+
 ## [0.24.0] - 2026-12-08
 
 ### Added

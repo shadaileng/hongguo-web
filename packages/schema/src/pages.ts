@@ -690,6 +690,11 @@ export const playPage: PageSchema = {
                         type: 'badge',
                         props: { text: '{$data.play.quality} · {$data.play.source}', tone: 'accent' },
                       },
+                      {
+                        type: 'badge',
+                        props: { text: '片源刷新失败，继续使用当前地址', tone: 'warning' },
+                        when: { path: 'data.play.stale', op: 'truthy' },
+                      },
                     ],
                   },
                 ],

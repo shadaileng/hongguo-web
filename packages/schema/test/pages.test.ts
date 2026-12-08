@@ -21,6 +21,16 @@ function findButton(nodes: readonly SchemaNode[] | undefined, label: string): Sc
   return null;
 }
 
+function findNodeByWhen(nodes: readonly SchemaNode[] | undefined, path: string): SchemaNode | null {
+  for (const node of nodes ?? []) {
+    const when = node.when;
+    if (when && !Array.isArray(when) && when.path === path) return node;
+    const found = findNodeByWhen(node.children as readonly SchemaNode[] | undefined, path);
+    if (found) return found;
+  }
+  return null;
+}
+
 test('detail page 返回发现 navigates home instead of using history back', () => {
   const detail = pageSchemas.find((page) => page.id === 'detail');
   assert.ok(detail, 'detail page exists');
@@ -144,6 +154,16 @@ test('play page exposes a playback rate picker bound to settings', () => {
     options.map((option) => option.value),
     ['0.75', '1', '1.25', '1.5', '2'],
   );
+});
+
+test('play page warns when playback continues on a stale source', () => {
+  const play = pageSchemas.find((page) => page.id === 'play');
+  assert.ok(play, 'play page exists');
+
+  const badge = findNodeByWhen(play.layout.children as SchemaNode[], 'data.play.stale');
+  assert.ok(badge, 'stale badge exists');
+  assert.equal(badge.type, 'badge');
+  assert.equal(badge.props?.tone, 'warning');
 });
 
 test('home page switches category via ?tab= query and gates each section', () => {

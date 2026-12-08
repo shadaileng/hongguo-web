@@ -10,7 +10,7 @@ import { pinia } from '../stores/pinia';
 import { useCatalogStore } from '../stores/catalog';
 import { useSearchStore } from '../stores/search';
 import { useDetailStore } from '../stores/detail';
-import { usePlayStore } from '../stores/play';
+import { playEntryKey, usePlayStore } from '../stores/play';
 import { useSettingsStore } from '../stores/settings';
 import { useSequelStore } from '../stores/sequels';
 import { getApi } from '../services/client';
@@ -179,13 +179,17 @@ export const dataSources: DataSourceRegistry = {
 
   'play.source': async (params) => {
     const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
-    const result = await usePlayStore(pinia).resolve({
+    const quality = text(params.quality) || undefined;
+    const vid = text(params.vid);
+    const store = usePlayStore(pinia);
+    const result = await store.resolve({
       seriesId: text(params.seriesId) || undefined,
-      vid: text(params.vid),
+      vid,
       source,
-      quality: text(params.quality) || undefined,
+      quality,
       forceRefresh: Boolean(params.forceRefresh),
     });
+    const stale = store.entries[playEntryKey(vid, source, quality)]?.stale === true;
     const seriesId = text(params.seriesId);
     if (seriesId) {
       // Load the detail so we always have the real title / cover / episodeCount,
@@ -210,7 +214,7 @@ export const dataSources: DataSourceRegistry = {
         episodeCount,
       });
     }
-    return result;
+    return { ...result, stale };
   },
 
   'library.read': async (params: Record<string, unknown>) => {

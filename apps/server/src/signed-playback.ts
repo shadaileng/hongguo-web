@@ -38,6 +38,8 @@ export interface SignedPlaybackBridgeOptions {
   pythonDecoder?: PythonDecoder;
   /** Retry the whole play chain once when every channel fails transiently. Default true. */
   playRetryEnabled?: boolean;
+  /** Override the signed V5 fetcher for fault-injection checks. Production leaves this unset. */
+  playOptionsFetcher?: (vid: string) => Promise<SignedPlayOption[]>;
 }
 
 /**
@@ -152,6 +154,8 @@ export function createSignedPlaybackBridge(
   const seriesPlanClient = createSignedSeriesPlanClient({ device, requester: episodeRequester });
   const playCache = new Map<string, CachedPlaySource>();
   const playRetryEnabled = options.playRetryEnabled !== false;
+  const fetchPlayOptions =
+    options.playOptionsFetcher ?? ((vid: string) => signed.fetchPlayOptions(vid));
   const pythonDecoder =
     options.pythonDecoder ??
     createPythonDecoder({
@@ -285,7 +289,8 @@ export function createSignedPlaybackBridge(
               debug(`play:cache-hit rid=${rid} vid=${vid} q=${quality} via=cache ms=${Date.now() - startedAt}`);
               return cached.source;
             }
-            if (cached) playCache.delete(cacheKey);
+            // Keep the expired entry: its media proxy token may still be valid
+            // for ~5 minutes and can rescue playback if every resolver fails.
           }
 
           // Resolve the numeric App vid once. Guest `v1_*` tokens need the
@@ -324,7 +329,7 @@ export function createSignedPlaybackBridge(
             //    channel is unavailable but the official V5 endpoints answer.
             const signedStart = Date.now();
             try {
-              const candidates = await signed.fetchPlayOptions(query.vid);
+              const candidates = await fetchPlayOptions(query.vid);
               const chosen = selectPlayOption(candidates, quality);
               if (!chosen) throw new Error('QUALITY_UNAVAILABLE');
               const token = mediaProxy.register({ url: chosen.url, spadeA: chosen.spadeA });
@@ -372,6 +377,14 @@ export function createSignedPlaybackBridge(
               await new Promise((resolve) => setTimeout(resolve, PLAY_RETRY_DELAY_MS));
               debug(`play:retry rid=${rid} attempt=${attempt + 1} reason=${safeErrorCode(error)} ms=${Date.now() - startedAt}`);
             }
+          }
+          // Every resolver failed. A previously registered media token can
+          // still be valid for ~5 minutes; serving it beats tearing down an
+          // in-progress playback with a hard error.
+          const stale = playCache.get(cacheKey);
+          if (stale && (stale.source.expiresAt === null || stale.source.expiresAt > Date.now())) {
+            debug(`play:stale-fallback rid=${rid} vid=${vid} q=${quality} ms=${Date.now() - startedAt}`);
+            return { ...stale.source, stale: true };
           }
           warn(`play:exhausted rid=${rid} vid=${vid} reason=${safeErrorCode(lastError)} attempts=${attemptsRun} ms=${Date.now() - startedAt}`);
           throw lastError;

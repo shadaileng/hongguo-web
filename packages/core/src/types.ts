@@ -159,6 +159,8 @@ export interface PlaySource {
   userAgent: string | null;
   referer: string | null;
   expiresAt: number | null;
+  /** Set when the BFF served a previously cached source after every resolver failed. */
+  stale?: boolean;
 }
 
 export interface CatalogQuery {

@@ -12,6 +12,29 @@ export interface DetailEntry {
 
 const inflight = new Map<string, Promise<DramaDetail>>();
 
+/** Never let a degraded guest list replace a cached fuller one. Exported for
+ *  unit testing the 5-episode fallback path. */
+export function reconcileDetail(
+  fetched: DramaDetail,
+  previous: DramaDetail | null | undefined,
+): { detail: DramaDetail; keptFullList: boolean } {
+  if (
+    previous &&
+    previous.seriesId === fetched.seriesId &&
+    previous.episodes.length > fetched.episodes.length
+  ) {
+    return {
+      detail: {
+        ...previous,
+        episodeListFallback:
+          fetched.episodeListFallback ?? '官方全集列表暂不可用，当前仅显示公开可见集数',
+      },
+      keptFullList: true,
+    };
+  }
+  return { detail: fetched, keptFullList: false };
+}
+
 export const useDetailStore = defineStore('detail', {
   state: () => ({
     entries: {} as Record<string, DetailEntry>,
@@ -37,8 +60,15 @@ export const useDetailStore = defineStore('detail', {
           loadedAt: existing?.loadedAt ?? 0,
         };
         try {
-          const detail = await getApi().getDetail(sid, { source, forceRefresh });
-          this.entries[cacheKey] = { detail, loading: false, error: null, loadedAt: Date.now() };
+          const fetched = await getApi().getDetail(sid, { source, forceRefresh });
+          const { detail, keptFullList } = reconcileDetail(fetched, existing?.detail);
+          this.entries[cacheKey] = {
+            detail,
+            loading: false,
+            error: null,
+            // Keep the old timestamp so a later activation retries the full list.
+            loadedAt: keptFullList ? (existing?.loadedAt ?? 0) : Date.now(),
+          };
           return detail;
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);

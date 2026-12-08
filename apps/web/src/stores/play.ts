@@ -8,6 +8,8 @@ export interface PlayEntry {
   loading: boolean;
   error: string | null;
   loadedAt: number;
+  /** True when a failed refresh left the previous (still valid) source in place. */
+  stale: boolean;
 }
 
 export interface PlayResolveInput {
@@ -25,6 +27,17 @@ export function playEntryKey(vid: string, source?: SourceId, quality?: string): 
 
 function isSourceAlive(source: PlaySource | null | undefined): source is PlaySource {
   return Boolean(source && (source.expiresAt === null || source.expiresAt > Date.now()));
+}
+
+/** Cache entry after a failed refresh. A still-valid proxy token is kept so
+ *  an in-progress playback is not torn down; loadedAt stays old so the next
+ *  activation retries. Exported for unit testing. */
+export function failedRefreshEntry(existing: PlayEntry | undefined, error: unknown): PlayEntry {
+  const message = error instanceof Error ? error.message : String(error);
+  const previous = isSourceAlive(existing?.source) ? existing!.source! : null;
+  return previous
+    ? { source: previous, loading: false, error: message, loadedAt: existing?.loadedAt ?? 0, stale: true }
+    : { source: null, loading: false, error: message, loadedAt: 0, stale: false };
 }
 
 export const usePlayStore = defineStore('play', {
@@ -45,8 +58,17 @@ export const usePlayStore = defineStore('play', {
         return existing.source;
       }
 
-      // Never keep the previous source visible while a new one is resolving.
-      this.entries[key] = { source: null, loading: true, error: null, loadedAt: 0 };
+      // Same-key refresh: keep a still-valid source on screen so playback is
+      // not torn down when every upstream channel fails. A different key
+      // (quality/source switch) starts clean and never shows the old rendition.
+      const previous = isSourceAlive(existing?.source) ? existing!.source! : null;
+      this.entries[key] = {
+        source: previous,
+        loading: true,
+        error: null,
+        loadedAt: existing?.loadedAt ?? 0,
+        stale: false,
+      };
       try {
         const source = await getApi().getPlaySource({
           vid,
@@ -55,12 +77,20 @@ export const usePlayStore = defineStore('play', {
           quality: input.quality,
           forceRefresh: input.forceRefresh,
         });
-        this.entries[key] = { source, loading: false, error: null, loadedAt: Date.now() };
+        const stale = source.stale === true;
+        this.entries[key] = {
+          source,
+          loading: false,
+          error: null,
+          loadedAt: stale ? (existing?.loadedAt ?? 0) : Date.now(),
+          stale,
+        };
         return source;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.entries[key] = { source: null, loading: false, error: message, loadedAt: 0 };
-        throw error;
+        const entry = failedRefreshEntry(existing, error);
+        this.entries[key] = entry;
+        if (!entry.source) throw error;
+        return entry.source;
       }
     },
     invalidate(vid?: string, source?: SourceId, quality?: string): void {

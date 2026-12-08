@@ -1,6 +1,6 @@
 {
   "name": "hongguo-web",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
@@ -25,6 +25,7 @@
     "check:decoder": "node scripts/launch.mjs check",
     "check:chain": "node scripts/check-chain.mjs",
     "check:port": "node scripts/check-port-status.mjs",
+    "check:degradation": "pnpm --filter @hongguo/server exec tsx scripts/check-degradation.mts",
     "docker:build": "docker compose build",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
