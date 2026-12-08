@@ -362,6 +362,8 @@ test('user module pages register login, TOTP and admin actions', () => {
   const registerJson = JSON.stringify(register.layout);
   assert.ok(registerJson.includes('"type":"register"'), 'register action exists');
   assert.ok(registerJson.includes('"disabled":"$data.auth.pending"'), 'register button shows loading state');
+  assert.ok(registerJson.includes('"submitOnEnter":true'), 'register fields submit on Enter');
+  assert.ok(registerJson.includes('"submit":{"type":"register"}'), 'register submit action exists');
 
   const login = pageSchemas.find((page) => page.id === 'login');
   assert.ok(login, 'login page exists');
@@ -370,6 +372,8 @@ test('user module pages register login, TOTP and admin actions', () => {
   assert.ok(loginJson.includes('"method":"password"'), 'password login button exists');
   assert.ok(loginJson.includes('"method":"totp"'), 'TOTP login button exists');
   assert.ok(loginJson.includes('"disabled":"$data.auth.pending"'), 'login buttons show loading state');
+  assert.ok(loginJson.includes('"submitOnEnter":true'), 'login fields submit on Enter');
+  assert.ok(loginJson.includes('"submit":{"type":"login","method":"password"}'), 'password login submit action exists');
 
   const account = pageSchemas.find((page) => page.id === 'account');
   assert.ok(account, 'account page exists');
@@ -382,4 +386,5 @@ test('user module pages register login, TOTP and admin actions', () => {
   const adminJson = JSON.stringify(admin.layout);
   assert.ok(adminJson.includes('"type":"admin-remove"'), 'admin remove action exists');
   assert.ok(adminJson.includes('"type":"run-migrations"'), 'migration action exists');
+  assert.ok(adminJson.includes('"type":"admin-delete-user"'), 'admin delete user action exists');
 });

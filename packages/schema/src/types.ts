@@ -41,6 +41,7 @@ export type SchemaActionType =
   | 'totp-enable'
   | 'totp-disable'
   | 'admin-remove'
+  | 'admin-delete-user'
   | 'run-migrations';
 
 export interface SchemaAction {

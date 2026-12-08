@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.23 |
+> | 文档版本 | v1.0.24 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-07 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-08 | v1.0.24 | §9.3 新增 `admin-delete-user` 动作；§11.8 新增 `DELETE /api/admin/users/:id`（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-08 | v1.0.23 | §9.3 动作类型新增 `register`，对齐独立注册页（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-07 | v1.0.22 | §11.8 新增管理员迁移状态/执行接口与 `migration-failed` 错误（[22 号方案](../plans/22-数据库迁移管理方案.md)） |
 > | 2026-12-07 | v1.0.21 | §11.8 新增用户模块 REST 契约（账号密码 / TOTP、云端收藏历史与管理员接口，[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
@@ -422,7 +423,7 @@ type SchemaActionType =
   | 'select-schema' | 'draft-schema' | 'save-schema' | 'reset-schema'
   | 'load-schema-remote' | 'toggle-fullscreen'
   | 'set-auth' | 'register' | 'login' | 'logout' | 'sync-library'
-  | 'totp-setup' | 'totp-enable' | 'totp-disable' | 'admin-remove';
+  | 'totp-setup' | 'totp-enable' | 'totp-disable' | 'admin-remove' | 'admin-delete-user' | 'run-migrations';
 
 interface SchemaAction {
   type: SchemaActionType;
@@ -598,6 +599,7 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | GET | `/api/me/library` | `since`、`deviceId` | `{ items, serverTime }` |
 | POST | `/api/me/library` | `{ deviceId, items }` | `{ ok, count, serverTime }` |
 | GET | `/api/admin/users` | — | `{ items }` |
+| DELETE | `/api/admin/users/:id` | `id` + CSRF | `{ ok: true }` |
 | GET | `/api/admin/migrations` | — | `{ current, applied, pending }` |
 | POST | `/api/admin/migrations/run` | — + CSRF | `{ applied, skipped }` |
 | GET | `/api/admin/users/:id/library` | `id` | `{ items }` |

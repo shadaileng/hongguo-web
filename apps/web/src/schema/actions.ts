@@ -13,6 +13,7 @@ import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
 import { useSchemaEditorStore } from '../stores/schema-editor';
 import { useUiStore } from '../stores/ui';
+import { useLoadingStore } from '../stores/loading';
 import { episodeAt, nextEpisode } from './data-sources';
 import { resolveValue, type ActionDispatch, type RuntimeContext } from './runtime';
 
@@ -232,6 +233,7 @@ export function useSchemaActions(
           break;
         }
         case 'register': {
+          if (auth.pending) break;
           void auth
             .register()
             .then(() => {
@@ -243,6 +245,7 @@ export function useSchemaActions(
           break;
         }
         case 'login': {
+          if (auth.pending) break;
           const method = item.method === 'totp' ? 'totp' : 'password';
           void auth
             .login(method)
@@ -280,6 +283,7 @@ export function useSchemaActions(
           break;
         }
         case 'totp-enable': {
+          if (auth.pending) break;
           void auth
             .enableTotp(auth.form.code.trim())
             .then(() => {
@@ -308,6 +312,32 @@ export function useSchemaActions(
               void reload();
             })
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '迁移失败'));
+          break;
+        }
+        case 'admin-delete-user': {
+          const payload = event as { id?: unknown; userId?: unknown; username?: unknown } | undefined;
+          const query = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const userId = String(
+            resolveValue(item.to, merged, ctx.value) ?? payload?.id ?? payload?.userId ?? query.userId ?? '',
+          );
+          if (!userId) break;
+          if (userId === auth.user?.id) {
+            toast.error('不能删除当前登录账号');
+            break;
+          }
+          const label = String(payload?.username ?? query.username ?? userId);
+          if (!window.confirm(`确定删除用户「${label}」及其收藏、历史吗？`)) break;
+          const loading = useLoadingStore(pinia);
+          void loading.track(async () => {
+            try {
+              await authApi.adminDeleteUser(userId, auth.csrfToken);
+              toast.success('已删除用户');
+              void router.push('/admin');
+              await reload();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : '删除用户失败');
+            }
+          });
           break;
         }
         case 'admin-remove': {

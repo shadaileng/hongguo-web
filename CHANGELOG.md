@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.24.0] - 2026-12-08
+
+### Added
+
+- 后台用户列表新增删除按钮：管理员可删除其他用户，级联清理会话、收藏/历史、同步游标与动态码记录。
+- 删除前弹出确认提示；禁止删除当前登录账号与最后一个管理员。
+
+## [0.23.3] - 2026-12-08
+
+### Added
+
+- 登录与注册表单支持回车提交；TOTP 登录和绑定确认也可直接用 Enter 完成。
+
+### Changed
+
+- 登录/注册表单增加卡片留白与字段间距，按钮独立成行，缓解布局过紧的问题。
+
 ## [0.23.2] - 2026-12-08
 
 ### Added

@@ -36,6 +36,7 @@ export interface UserStore {
   migrationStatus(): Promise<MigrationStatus>;
   applyPendingMigrations(): Promise<MigrationResult>;
   countUsers(): number;
+  countAdmins(): number;
   findUserByUsername(username: string): UserRow | undefined;
   findUserById(id: string): UserRow | undefined;
   createUser(username: string, passwordHash: string, salt: string): PublicUser;
@@ -51,6 +52,7 @@ export interface UserStore {
   listUsers(): PublicUser[];
   listUserLibrary(userId: string): LibraryItemRow[];
   adminDeleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void;
+  adminDeleteUser(userId: string): void;
 }
 
 export async function createUserStore(file: string): Promise<UserStore> {
@@ -63,6 +65,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
   const findUserByName = db.prepare('SELECT * FROM users WHERE username = ?');
   const findUser = db.prepare('SELECT * FROM users WHERE id = ?');
   const count = db.prepare('SELECT COUNT(*) AS total FROM users');
+  const countAdminRows = db.prepare("SELECT COUNT(*) AS total FROM users WHERE role = 'admin'");
   const insertSession = db.prepare(
     'INSERT INTO sessions (id, user_id, expires_at, csrf_secret, created_at) VALUES (?, ?, ?, ?, ?)',
   );
@@ -106,6 +109,11 @@ export async function createUserStore(file: string): Promise<UserStore> {
   const markDeleted = db.prepare(
     'UPDATE user_library_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND kind = ? AND series_id = ?',
   );
+  const deleteSessions = db.prepare('DELETE FROM sessions WHERE user_id = ?');
+  const deleteLibrary = db.prepare('DELETE FROM user_library_items WHERE user_id = ?');
+  const deleteCursors = db.prepare('DELETE FROM user_sync_cursors WHERE user_id = ?');
+  const deleteTotpCodes = db.prepare('DELETE FROM used_totp_codes WHERE user_id = ?');
+  const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
 
   function rowToItem(row: Record<string, unknown>): LibraryItemRow {
     return {
@@ -148,6 +156,10 @@ export async function createUserStore(file: string): Promise<UserStore> {
 
     countUsers(): number {
       return Number((count.get() as { total: number }).total);
+    },
+
+    countAdmins(): number {
+      return Number((countAdminRows.get() as { total: number }).total);
     },
 
     findUserByUsername(username: string): UserRow | undefined {
@@ -261,6 +273,16 @@ export async function createUserStore(file: string): Promise<UserStore> {
 
     adminDeleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void {
       removeOldLibrary.run(userId, kind, seriesId);
+    },
+
+    adminDeleteUser(userId: string): void {
+      transaction(() => {
+        deleteSessions.run(userId);
+        deleteLibrary.run(userId);
+        deleteCursors.run(userId);
+        deleteTotpCodes.run(userId);
+        deleteUser.run(userId);
+      });
     },
   };
 }

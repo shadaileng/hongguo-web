@@ -280,7 +280,13 @@ export const dataSources: DataSourceRegistry = {
   'admin.users': async (params: Record<string, unknown>) => {
     const auth = useAuthStore(pinia);
     if (!auth.isAdmin) {
-      return { allowed: false, error: '需要管理员权限', items: [], library: { favorites: [], history: [] } };
+      return {
+        allowed: false,
+        error: '需要管理员权限',
+        items: [],
+        currentUserId: '',
+        library: { favorites: [], history: [] },
+      };
     }
     const userId = String(params.userId ?? '').trim();
     try {
@@ -294,6 +300,7 @@ export const dataSources: DataSourceRegistry = {
         allowed: true,
         error: '',
         items: users.map((user) => ({ id: user.id, username: user.username, role: user.role })),
+        currentUserId: auth.user?.id ?? '',
         selected,
         migrations,
         library: {
@@ -306,6 +313,7 @@ export const dataSources: DataSourceRegistry = {
         allowed: true,
         error: error instanceof Error ? error.message : '加载失败',
         items: [],
+        currentUserId: '',
         migrations: { current: '', applied: [], pending: [] },
         library: { favorites: [], history: [] },
       };

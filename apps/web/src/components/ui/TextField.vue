@@ -9,9 +9,10 @@ const props = withDefaults(
     placeholder?: string;
     hint?: string;
     type?: 'text' | 'password';
+    submitOnEnter?: boolean;
     actions?: ActionMap;
   }>(),
-  { label: '', value: '', placeholder: '', hint: '', type: 'text' },
+  { label: '', value: '', placeholder: '', hint: '', type: 'text', submitOnEnter: false },
 );
 
 const text = ref(props.value ?? '');
@@ -22,8 +23,13 @@ watch(
   },
 );
 
-function commit(): void {
-  if (text.value !== props.value) props.actions?.commit?.({ value: text.value.trim() });
+function commit(force = false): void {
+  if (force || text.value !== props.value) props.actions?.commit?.({ value: text.value.trim() });
+}
+
+function onEnter(): void {
+  commit(true);
+  if (props.submitOnEnter) props.actions?.submit?.();
 }
 </script>
 
@@ -35,8 +41,8 @@ function commit(): void {
       :type="type"
       :placeholder="placeholder"
       class="focus-ring w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-muted"
-      @blur="commit"
-      @keydown.enter.prevent="commit"
+      @blur="commit()"
+      @keydown.enter.prevent="onEnter"
     />
     <span v-if="hint" class="mt-1 block text-xs text-muted">{{ hint }}</span>
   </label>

@@ -1153,29 +1153,51 @@ export const registerPage: PageSchema = {
         props: { title: '账号信息', description: '用户名 3–32 位，密码至少 8 位。' },
         children: [
           {
-            type: 'text-field',
-            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
-            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
-          },
-          {
-            type: 'text-field',
-            props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位' },
-            on: { commit: { type: 'set-auth', key: 'password', value: '{$event.value}' } },
-          },
-          {
-            type: 'text-field',
-            props: { label: '确认密码', type: 'password', value: '$data.auth.form.confirm', placeholder: '再输入一次密码' },
-            on: { commit: { type: 'set-auth', key: 'confirm', value: '{$event.value}' } },
-          },
-          {
-            type: 'button',
-            props: { label: '注册并登录', variant: 'primary', disabled: '$data.auth.pending' },
-            on: { click: { type: 'register' } },
-          },
-          {
-            type: 'button',
-            props: { label: '已有账号？去登录', variant: 'ghost' },
-            on: { click: { type: 'navigate', to: '/login' } },
+            type: 'stack',
+            props: { gap: 'lg' },
+            class: 'max-w-2xl rounded-2xl border border-line bg-surface p-5 sm:p-6',
+            children: [
+              {
+                type: 'text-field',
+                props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'username', value: '{$event.value}' },
+                  submit: { type: 'register' },
+                },
+              },
+              {
+                type: 'text-field',
+                props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'password', value: '{$event.value}' },
+                  submit: { type: 'register' },
+                },
+              },
+              {
+                type: 'text-field',
+                props: { label: '确认密码', type: 'password', value: '$data.auth.form.confirm', placeholder: '再输入一次密码', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'confirm', value: '{$event.value}' },
+                  submit: { type: 'register' },
+                },
+              },
+              {
+                type: 'row',
+                props: { gap: 'sm', wrap: true },
+                children: [
+                  {
+                    type: 'button',
+                    props: { label: '注册并登录', variant: 'primary', disabled: '$data.auth.pending' },
+                    on: { click: { type: 'register' } },
+                  },
+                  {
+                    type: 'button',
+                    props: { label: '已有账号？去登录', variant: 'ghost' },
+                    on: { click: { type: 'navigate', to: '/login' } },
+                  },
+                ],
+              },
+            ],
           },
         ],
       },
@@ -1236,19 +1258,32 @@ export const loginPage: PageSchema = {
         when: { path: 'route.query.mode', op: 'neq', value: 'totp' },
         children: [
           {
-            type: 'text-field',
-            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
-            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
-          },
-          {
-            type: 'text-field',
-            props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位' },
-            on: { commit: { type: 'set-auth', key: 'password', value: '{$event.value}' } },
-          },
-          {
-            type: 'button',
-            props: { label: '登录', variant: 'primary', disabled: '$data.auth.pending' },
-            on: { click: { type: 'login', method: 'password' } },
+            type: 'stack',
+            props: { gap: 'lg' },
+            class: 'max-w-2xl rounded-2xl border border-line bg-surface p-5 sm:p-6',
+            children: [
+              {
+                type: 'text-field',
+                props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'username', value: '{$event.value}' },
+                  submit: { type: 'login', method: 'password' },
+                },
+              },
+              {
+                type: 'text-field',
+                props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'password', value: '{$event.value}' },
+                  submit: { type: 'login', method: 'password' },
+                },
+              },
+              {
+                type: 'button',
+                props: { label: '登录', variant: 'primary', disabled: '$data.auth.pending' },
+                on: { click: { type: 'login', method: 'password' } },
+              },
+            ],
           },
         ],
       },
@@ -1258,19 +1293,32 @@ export const loginPage: PageSchema = {
         when: { path: 'route.query.mode', op: 'eq', value: 'totp' },
         children: [
           {
-            type: 'text-field',
-            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
-            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
-          },
-          {
-            type: 'text-field',
-            props: { label: '动态码', value: '$data.auth.form.code', placeholder: '6 位数字' },
-            on: { commit: { type: 'set-auth', key: 'code', value: '{$event.value}' } },
-          },
-          {
-            type: 'button',
-            props: { label: '使用动态码登录', variant: 'primary', disabled: '$data.auth.pending' },
-            on: { click: { type: 'login', method: 'totp' } },
+            type: 'stack',
+            props: { gap: 'lg' },
+            class: 'max-w-2xl rounded-2xl border border-line bg-surface p-5 sm:p-6',
+            children: [
+              {
+                type: 'text-field',
+                props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'username', value: '{$event.value}' },
+                  submit: { type: 'login', method: 'totp' },
+                },
+              },
+              {
+                type: 'text-field',
+                props: { label: '动态码', value: '$data.auth.form.code', placeholder: '6 位数字', submitOnEnter: true },
+                on: {
+                  commit: { type: 'set-auth', key: 'code', value: '{$event.value}' },
+                  submit: { type: 'login', method: 'totp' },
+                },
+              },
+              {
+                type: 'button',
+                props: { label: '使用动态码登录', variant: 'primary', disabled: '$data.auth.pending' },
+                on: { click: { type: 'login', method: 'totp' } },
+              },
+            ],
           },
         ],
       },
@@ -1332,9 +1380,12 @@ export const accountPage: PageSchema = {
           },
           {
             type: 'text-field',
-            props: { label: '输入 6 位动态码确认绑定', value: '$data.auth.form.code', placeholder: '6 位数字' },
+            props: { label: '输入 6 位动态码确认绑定', value: '$data.auth.form.code', placeholder: '6 位数字', submitOnEnter: true },
             when: { path: 'data.auth.setup.secret', op: 'notEmpty' },
-            on: { commit: { type: 'set-auth', key: 'code', value: '{$event.value}' } },
+            on: {
+              commit: { type: 'set-auth', key: 'code', value: '{$event.value}' },
+              submit: { type: 'totp-enable' },
+            },
           },
           {
             type: 'button',
@@ -1370,7 +1421,7 @@ export const adminPage: PageSchema = {
       },
       {
         type: 'section',
-        props: { title: '用户列表', description: '点击一行查看该用户的收藏与历史。' },
+        props: { title: '用户列表', description: '点击一行查看收藏与历史；可删除其他用户及其数据。' },
         when: { path: 'data.users.allowed', op: 'eq', value: true },
         children: [
           {
@@ -1383,8 +1434,13 @@ export const adminPage: PageSchema = {
               ],
               rows: '$data.users.items',
               emptyMessage: '暂无用户',
+              removable: true,
+              currentUserId: '$data.users.currentUserId',
             },
-            on: { select: { type: 'navigate', to: '/admin', query: { userId: '{$event.id}' } } },
+            on: {
+              select: { type: 'navigate', to: '/admin', query: { userId: '{$event.id}' } },
+              remove: { type: 'admin-delete-user' },
+            },
           },
         ],
       },

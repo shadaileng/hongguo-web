@@ -38,7 +38,7 @@ test('register, library sync, TOTP login and admin routes', async () => {
     });
     assert.equal(registered.status, 200);
     const firstUser = (await registered.json()) as {
-      user: { role: string };
+      user: { id: string; role: string };
       totp: { enabled: boolean; available: boolean };
     };
     assert.equal(firstUser.user.role, 'admin', 'first registered user becomes admin');
@@ -95,8 +95,8 @@ test('register, library sync, TOTP login and admin routes', async () => {
     });
     assert.equal(second.status, 200);
     const viewerCookie = String(second.headers.get('set-cookie') ?? '').split(';')[0];
-    const viewerRole = ((await second.json()) as { user: { role: string } }).user.role;
-    assert.equal(viewerRole, 'user');
+    const viewerUser = ((await second.json()) as { user: { id: string; role: string } }).user;
+    assert.equal(viewerUser.role, 'user');
     const denied = await fetch(`${base}/api/admin/users`, { headers: { cookie: viewerCookie } });
     assert.equal(denied.status, 403, 'non-admin users cannot access admin routes');
 
@@ -119,6 +119,24 @@ test('register, library sync, TOTP login and admin routes', async () => {
     const migrationResult = (await migrationRun.json()) as { applied: string[]; skipped: string[] };
     assert.deepEqual(migrationResult.applied, []);
     assert.equal(migrationResult.skipped.length, 2);
+
+    const deleteSelf = await fetch(`${base}/api/admin/users/${firstUser.user.id}`, {
+      method: 'DELETE',
+      headers: { ...jsonHeaders, cookie, 'x-csrf-token': me.csrfToken },
+    });
+    assert.equal(deleteSelf.status, 400, 'admin cannot delete the current account');
+
+    const deleted = await fetch(`${base}/api/admin/users/${viewerUser.id}`, {
+      method: 'DELETE',
+      headers: { ...jsonHeaders, cookie, 'x-csrf-token': me.csrfToken },
+    });
+    assert.equal(deleted.status, 200);
+    const afterDelete = await (await fetch(`${base}/api/admin/users`, { headers: { cookie } })).json() as {
+      items: unknown[];
+    };
+    assert.equal(afterDelete.items.length, 1, 'deleted user is removed from the list');
+    const viewerMe = await fetch(`${base}/api/auth/me`, { headers: { cookie: viewerCookie } });
+    assert.equal(viewerMe.status, 401, 'deleted user sessions are revoked');
 
     const setup = await (await fetch(`${base}/api/auth/totp/setup`, {
       method: 'POST',

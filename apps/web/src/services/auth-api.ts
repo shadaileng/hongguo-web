@@ -107,6 +107,9 @@ export const authApi = {
   adminUsers(): Promise<{ items: AuthUser[] }> {
     return request('/admin/users');
   },
+  adminDeleteUser(userId: string, csrfToken: string): Promise<{ ok: boolean }> {
+    return request(`/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }, csrfToken);
+  },
   adminMigrations(): Promise<MigrationStatus> {
     return request('/admin/migrations');
   },

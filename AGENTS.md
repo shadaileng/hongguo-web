@@ -8,7 +8,7 @@
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
 - 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、自动更新、安装包）。
 - 本项目自建用户模块，支持账号密码 / TOTP 二选一登录；不接入上游账号，不使用付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.23.2`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
+- 当前版本 `0.24.0`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
 
 ## 2. 技术栈与目录
 
@@ -76,7 +76,7 @@ pnpm run docker:logs
   - 基础设施：`/api/health`、`/api/config`、`/api/schemas`、`/api/media/:token`（Range 解密代理，先于限流注册）
   - 数据路由：`/api/catalog`、`/api/search`、`/api/detail/:seriesId`、`/api/new-releases`、`/api/suggest`、`/api/series/search`、`/api/series/sequels/:seriesId`、`/api/series/plan/:seriesId`、`POST /api/series/related`、`/api/play`
   - 数据路由挂 `Cache-Control: public, max-age=30, stale-while-revalidate=300`；ETag 中间件对 JSON 生成 SHA-1 强 ETag，`If-None-Match` 命中返回 304。
-  - 私有路由：`/api/auth/*`（注册、密码/TOTP 登录、TOTP 绑定、登出、当前用户）、`/api/me/library`、`/api/admin/users`、`/api/admin/migrations`、`POST /api/admin/migrations/run`、`/api/admin/users/:id/library`，统一 `no-store`、跳过 ETag、会话 + CSRF 保护。
+  - 私有路由：`/api/auth/*`（注册、密码/TOTP 登录、TOTP 绑定、登出、当前用户）、`/api/me/library`、`/api/admin/users`、`DELETE /api/admin/users/:id`、`/api/admin/migrations`、`POST /api/admin/migrations/run`、`/api/admin/users/:id/library`，统一 `no-store`、跳过 ETag、会话 + CSRF 保护。
   - 用户库 Schema 由 `umzug` 调度：`apps/server/src/migrations.ts` 提供基于 `schema_migrations` 的自定义存储与单事务包装，启动时按 ID 升序执行 `apps/server/src/user/migrations.ts`；失败回滚并抛出带 `migrationId` 的 `MigrationError`。
 - 播放取源顺序：**Python SDK 解码 → V5 签名路由 → 公开 fallback**；SDK 关闭时退回 V5 优先。成功结果缓存 45 秒（key `vid|quality`，LRU 64），任一失败自动降级，不抛 5xx。
 - 搜索链路：官网公开搜索失败 → App 签名搜索；两者皆失败才抛错。近期上新失败返回 `[]`。
@@ -167,7 +167,7 @@ pnpm run docker:logs
 
 ## 9. 当前状态快照（2026-12-07）
 
-- 版本 `0.23.2`，Schema `1.6.0`，文档版本关联 v1.94.2。
+- 版本 `0.24.0`，Schema `1.6.0`，文档版本关联 v1.95.0。
 - 测试 **156/156**（core 60 + schema 15 + signing 69 + server 4 + web 8，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
 - 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理。

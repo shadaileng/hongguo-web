@@ -330,6 +330,22 @@ export function createUserRoutes(options: UserRoutesOptions): {
     }),
   );
 
+  adminRouter.delete(
+    '/users/:id',
+    requireCsrf,
+    wrap((req, res) => {
+      const id = String(req.params.id ?? '');
+      if (id === req.authUser!.id) throw new AuthError('不能删除当前登录账号', 400, 'input');
+      const target = store.findUserById(id);
+      if (!target) throw new AuthError('用户不存在', 404, 'not-found');
+      if (target.role === 'admin' && store.countAdmins() <= 1) {
+        throw new AuthError('不能删除最后一个管理员', 400, 'input');
+      }
+      store.adminDeleteUser(id);
+      res.json({ ok: true });
+    }),
+  );
+
   adminRouter.get(
     '/users/:id/library',
     wrap((req, res) => {
