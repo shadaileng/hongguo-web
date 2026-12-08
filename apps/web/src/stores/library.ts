@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia';
 import type { DramaSummary, SourceId } from '@hongguo/core';
 import { getApi } from '../services/client';
+import { authApi, type LibrarySyncItem } from '../services/auth-api';
+import { pinia } from './pinia';
+import { useAuthStore } from './auth';
 
 export interface LibraryItem extends DramaSummary {
   addedAt: number;
@@ -18,16 +21,18 @@ export interface LibraryState {
   history: LibraryItem[];
   updates: Record<string, UpdateInfo>;
   lastCheckAt: number;
+  syncedAt: number;
 }
 
 const STORAGE_KEY = 'hongguo.library.v1';
+const DEVICE_ID = 'web-browser';
 const HISTORY_LIMIT = 30;
 const FAVORITE_LIMIT = 100;
 const UPDATE_LIMIT = 100;
 const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 function emptyState(): LibraryState {
-  return { favorites: [], history: [], updates: {}, lastCheckAt: 0 };
+  return { favorites: [], history: [], updates: {}, lastCheckAt: 0, syncedAt: 0 };
 }
 
 function itemOf(value: unknown): LibraryItem | null {
@@ -50,6 +55,30 @@ function itemOf(value: unknown): LibraryItem | null {
     url: String(raw.url ?? ''),
     addedAt: Number(raw.addedAt) || 0,
   };
+}
+
+function toCloudPayload(item: LibraryItem): string {
+  return JSON.stringify({
+    seriesId: item.seriesId,
+    title: item.title,
+    cover: item.cover,
+    episodeCount: item.episodeCount,
+    source: item.tags[0] ?? '',
+    addedAt: item.addedAt,
+  });
+}
+
+function fromCloudPayload(payload: string, fallbackSeriesId: string): LibraryItem | null {
+  try {
+    const raw = JSON.parse(payload) as Record<string, unknown>;
+    return itemOf({
+      ...raw,
+      seriesId: String(raw.seriesId ?? fallbackSeriesId),
+      tags: Array.isArray(raw.tags) ? raw.tags : raw.source ? [raw.source] : [],
+    });
+  } catch {
+    return null;
+  }
 }
 
 function load(): LibraryState {
@@ -89,6 +118,7 @@ function load(): LibraryState {
         );
       })(),
       lastCheckAt: Number(parsed.lastCheckAt) || 0,
+      syncedAt: Number(parsed.syncedAt) || 0,
     };
   } catch {
     return emptyState();
@@ -118,24 +148,88 @@ export const useLibraryStore = defineStore('library', {
         /* storage may be unavailable */
       }
     },
+    async pushChange(kind: 'favorite' | 'history', item: LibraryItem, deleted = false): Promise<void> {
+      const auth = useAuthStore(pinia);
+      if (!auth.isAuthenticated) return;
+      const payload: LibrarySyncItem = {
+        kind,
+        seriesId: item.seriesId,
+        payload: toCloudPayload(item),
+        deletedAt: deleted ? Date.now() : null,
+        updatedAt: Date.now(),
+      };
+      try {
+        await authApi.pushLibrary(DEVICE_ID, [payload], auth.csrfToken);
+        this.syncedAt = Date.now();
+      } catch {
+        /* cloud writes are best-effort; local data stays authoritative offline */
+      }
+    },
+    async pushAll(): Promise<void> {
+      const auth = useAuthStore(pinia);
+      if (!auth.isAuthenticated) return;
+      const items: LibrarySyncItem[] = [
+        ...this.favorites.map((item) => ({ kind: 'favorite' as const, seriesId: item.seriesId, payload: toCloudPayload(item) })),
+        ...this.history.map((item) => ({ kind: 'history' as const, seriesId: item.seriesId, payload: toCloudPayload(item) })),
+      ];
+      if (!items.length) return;
+      try {
+        const result = await authApi.pushLibrary(DEVICE_ID, items, auth.csrfToken);
+        this.syncedAt = result.serverTime;
+      } catch {
+        /* keep local data when cloud is unavailable */
+      }
+    },
+    async syncFromCloud(force = false): Promise<void> {
+      const auth = useAuthStore(pinia);
+      if (!auth.isAuthenticated) return;
+      const result = await authApi.pullLibrary(DEVICE_ID, force ? 0 : this.syncedAt);
+      const favorites = [...this.favorites];
+      const history = [...this.history];
+      for (const row of result.items) {
+        const list = row.kind === 'favorite' ? favorites : history;
+        const index = list.findIndex((item) => item.seriesId === row.seriesId);
+        if (row.deletedAt) {
+          if (index >= 0) list.splice(index, 1);
+          continue;
+        }
+        const item = fromCloudPayload(row.payload, row.seriesId);
+        if (!item) continue;
+        if (index >= 0) list[index] = item;
+        else list.unshift(item);
+      }
+      this.favorites = favorites.slice(0, FAVORITE_LIMIT);
+      this.history = history.slice(0, HISTORY_LIMIT);
+      this.syncedAt = result.serverTime;
+      this.persist();
+      if (force && !result.items.length && (this.favorites.length || this.history.length)) {
+        await this.pushAll();
+      }
+    },
     toggleFavorite(input: LibraryInput): boolean {
       const index = this.favorites.findIndex((item) => item.seriesId === input.seriesId);
       if (index >= 0) {
+        const removed = this.favorites[index];
         this.favorites.splice(index, 1);
         this.persist();
+        void this.pushChange('favorite', removed, true);
         return false;
       }
-      this.favorites.unshift({ ...this.toItem(input), addedAt: Date.now() });
+      const item = { ...this.toItem(input), addedAt: Date.now() };
+      this.favorites.unshift(item);
       this.favorites = this.favorites.slice(0, FAVORITE_LIMIT);
       this.persist();
+      void this.pushChange('favorite', item);
       return true;
     },
     addHistory(input: LibraryInput): void {
       const existing = this.history.findIndex((item) => item.seriesId === input.seriesId);
       if (existing >= 0) this.history.splice(existing, 1);
-      this.history.unshift({ ...this.toItem(input), addedAt: Date.now() });
+      const item = { ...this.toItem(input), addedAt: Date.now() };
+      this.history.unshift(item);
       this.history = this.history.slice(0, HISTORY_LIMIT);
       this.persist();
+      void this.pushChange('history', item);
     },
     async checkUpdates(force = false): Promise<{ checked: number; updated: number; sequels: number }> {
       if (!force && Date.now() - this.lastCheckAt < UPDATE_INTERVAL_MS) {
@@ -206,17 +300,24 @@ export const useLibraryStore = defineStore('library', {
       };
     },
     removeHistory(seriesId: string): void {
+      const removed = this.history.find((item) => item.seriesId === seriesId);
       this.history = this.history.filter((item) => item.seriesId !== seriesId);
       this.persist();
+      if (removed) void this.pushChange('history', removed, true);
     },
     removeFavorite(seriesId: string): void {
+      const removed = this.favorites.find((item) => item.seriesId === seriesId);
       this.favorites = this.favorites.filter((item) => item.seriesId !== seriesId);
       this.persist();
+      if (removed) void this.pushChange('favorite', removed, true);
     },
     clear(): void {
+      const favorites = [...this.favorites];
+      const history = [...this.history];
       this.$state = emptyState();
-
       this.persist();
+      for (const item of favorites) void this.pushChange('favorite', item, true);
+      for (const item of history) void this.pushChange('history', item, true);
     },
     toItem(input: LibraryInput): DramaSummary {
       return {

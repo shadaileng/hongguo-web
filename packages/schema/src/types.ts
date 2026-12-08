@@ -31,7 +31,17 @@ export type SchemaActionType =
   | 'save-schema'
   | 'reset-schema'
   | 'load-schema-remote'
-  | 'toggle-fullscreen';
+  | 'toggle-fullscreen'
+  | 'set-auth'
+  | 'register'
+  | 'login'
+  | 'logout'
+  | 'sync-library'
+  | 'totp-setup'
+  | 'totp-enable'
+  | 'totp-disable'
+  | 'admin-remove'
+  | 'run-migrations';
 
 export interface SchemaAction {
   type: SchemaActionType;
@@ -45,6 +55,8 @@ export interface SchemaAction {
   value?: SchemaValue;
   /** Optional event name forwarded by the component. */
   event?: string;
+  /** `login` only: password or TOTP. */
+  method?: 'password' | 'totp';
 }
 
 export type SchemaConditionOp =

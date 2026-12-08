@@ -2,6 +2,69 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.23.2] - 2026-12-08
+
+### Added
+
+- 登录与注册过程接入全局顶部加载条和页面内「正在登录…」/「正在注册…」提示，提交按钮在请求中禁用，避免重复提交。
+- TOTP 绑定/解绑、登出与手动同步同样显示加载状态。
+
+### Changed
+
+- 全仓测试增至 156/156（web 7→8）。
+
+## [0.23.1] - 2026-12-08
+
+### Fixed
+
+- 修复注册/密码登录/TOTP 登录响应缺少 `totp` 状态字段，导致前端读取 `data.totp.available` 时报 `Cannot read properties of undefined` 并弹出异常 Toast。
+- 前端认证 store 对 `totp` 字段增加防御性兼容，旧版响应不会中断登录流程。
+
+## [0.23.0] - 2026-12-08
+
+### Added
+
+- 新增独立注册页 `/register`：用户名、密码与确认密码，注册成功自动登录并同步云端收藏/历史；首个注册用户自动成为管理员。
+- 登录页与顶栏新增注册入口；表单支持确认密码字段。
+
+### Changed
+
+- `SCHEMA_VERSION` 升至 `1.6.0`，内置页面由 11 份增至 12 份；新增 `register` Schema 动作。
+
+## [0.22.1] - 2026-12-08
+
+### Changed
+
+- 用户库迁移调度切换为 `umzug`：`migrations.ts` 保留 `schema_migrations` 自定义存储与事务包装，迁移失败仍映射为带 `migrationId` 的 `MigrationError`。
+- `createApp()` / `createUserModule()` / `createUserStore()` 改为异步初始化，服务入口与测试已同步等待。
+
+## [0.22.0] - 2026-12-07
+
+### Added
+
+- 用户库新增 Schema 迁移管理：`schema_migrations` 记录版本，001/002 有序事务迁移，启动时自动执行，重复启动幂等。
+- 新增 `GET /api/admin/migrations` 与 `POST /api/admin/migrations/run`；管理员后台显示当前/已应用/待执行迁移，可手动执行。
+- 迁移失败时回滚单条迁移并返回带 `migrationId` 的受控错误。
+
+### Changed
+
+- 全仓测试增至 155/155（core 60 + schema 15 + signing 69 + server 4 + web 7）。
+
+## [0.21.0] - 2026-12-07
+
+### Added
+
+- 新增用户模块：账号密码与 TOTP 动态码二选一登录（TOTP 不需要 Google 端授权，也不作为二次验证），支持注册、登出、TOTP 绑定/解绑。
+- 新增服务端收藏与历史同步：登录后以服务端数据为准覆盖本地，支持墓碑删除与首次迁移；未登录仍保持原有 localStorage 行为。
+- 新增管理员后台：首个注册用户自动成为管理员，可查看所有用户并管理任意用户的收藏与历史。
+- 新增 `/api/auth/*`、`/api/me/library`、`/api/admin/*` 接口与 `/login`、`/account`、`/admin` 三个 Schema 页面；BFF 私有接口 `no-store` 且跳过 ETag。
+- 新增 `USER_DB` / `AUTH_SECRET` / `AUTH_ENABLED` / `ALLOW_REGISTRATION` 配置，Docker 卷中持久化 `/data/user.sqlite`。
+
+### Changed
+
+- `SCHEMA_VERSION` 升至 `1.5.0`，内置页面由 8 份增至 11 份；更新 `AGENTS.md` 账号边界与相关文档。
+- 全仓测试增至 153/153（core 60 + schema 15 + signing 69 + server 2 + web 7）。
+
 ## [0.20.3] - 2026-12-07
 
 ### Changed

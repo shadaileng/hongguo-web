@@ -353,3 +353,33 @@ test('library page shows favorites and history as tabbed timelines', () => {
   assert.deepEqual(timelines.map(removeType), ['remove-favorite', 'remove-history']);
   assert.deepEqual(timelines.map(openTo), ['/detail/{$event.seriesId}', '/detail/{$event.seriesId}']);
 });
+
+test('user module pages register login, TOTP and admin actions', () => {
+  assert.deepEqual(pageSchemas.slice(-4).map((page) => page.id), ['login', 'register', 'account', 'admin']);
+
+  const register = pageSchemas.find((page) => page.id === 'register');
+  assert.ok(register, 'register page exists');
+  const registerJson = JSON.stringify(register.layout);
+  assert.ok(registerJson.includes('"type":"register"'), 'register action exists');
+  assert.ok(registerJson.includes('"disabled":"$data.auth.pending"'), 'register button shows loading state');
+
+  const login = pageSchemas.find((page) => page.id === 'login');
+  assert.ok(login, 'login page exists');
+  const loginJson = JSON.stringify(login.layout);
+  assert.ok(loginJson.includes('"type":"login"'), 'login action exists');
+  assert.ok(loginJson.includes('"method":"password"'), 'password login button exists');
+  assert.ok(loginJson.includes('"method":"totp"'), 'TOTP login button exists');
+  assert.ok(loginJson.includes('"disabled":"$data.auth.pending"'), 'login buttons show loading state');
+
+  const account = pageSchemas.find((page) => page.id === 'account');
+  assert.ok(account, 'account page exists');
+  const accountJson = JSON.stringify(account.layout);
+  assert.ok(accountJson.includes('"type":"totp-setup"'), 'TOTP setup action exists');
+  assert.ok(accountJson.includes('"type":"sync-library"'), 'manual sync action exists');
+
+  const admin = pageSchemas.find((page) => page.id === 'admin');
+  assert.ok(admin, 'admin page exists');
+  const adminJson = JSON.stringify(admin.layout);
+  assert.ok(adminJson.includes('"type":"admin-remove"'), 'admin remove action exists');
+  assert.ok(adminJson.includes('"type":"run-migrations"'), 'migration action exists');
+});

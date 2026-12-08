@@ -7,6 +7,8 @@ import { usePlayHandoffStore } from '../stores/play-handoff';
 import { useSettingsStore } from '../stores/settings';
 import { useDetailStore } from '../stores/detail';
 import { useLibraryStore } from '../stores/library';
+import { useAuthStore } from '../stores/auth';
+import { authApi } from '../services/auth-api';
 import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
 import { useSchemaEditorStore } from '../stores/schema-editor';
@@ -30,6 +32,7 @@ export function useSchemaActions(
   const router = useRouter();
   const settings = useSettingsStore(pinia);
   const library = useLibraryStore(pinia);
+  const auth = useAuthStore(pinia);
   const schemaEditor = useSchemaEditorStore(pinia);
   const toast = useToastStore(pinia);
 
@@ -220,6 +223,107 @@ export function useSchemaActions(
               else toast.error('远程页面加载失败');
             })
             .finally(() => reload());
+          break;
+        }
+        case 'set-auth': {
+          const key = String(item.key ?? '');
+          const value = resolveValue(item.value, merged, ctx.value);
+          auth.setField(key, value);
+          break;
+        }
+        case 'register': {
+          void auth
+            .register()
+            .then(() => {
+              toast.success('注册成功，已自动登录');
+              void reload();
+              void router.push('/account');
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '注册失败'));
+          break;
+        }
+        case 'login': {
+          const method = item.method === 'totp' ? 'totp' : 'password';
+          void auth
+            .login(method)
+            .then(() => {
+              toast.success('登录成功');
+              void reload();
+              void router.push('/account');
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '登录失败'));
+          break;
+        }
+        case 'logout': {
+          void auth
+            .logout()
+            .then(() => {
+              toast.info('已退出登录');
+              void reload();
+              void router.push('/login');
+            })
+            .catch(() => toast.error('退出失败'));
+          break;
+        }
+        case 'sync-library': {
+          void library
+            .syncFromCloud(true)
+            .then(() => toast.success('已同步收藏与历史'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '同步失败'));
+          break;
+        }
+        case 'totp-setup': {
+          void auth
+            .setupTotp()
+            .then(() => toast.success('已生成密钥，请用 Authenticator 扫描并输入动态码'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '生成失败'));
+          break;
+        }
+        case 'totp-enable': {
+          void auth
+            .enableTotp(auth.form.code.trim())
+            .then(() => {
+              toast.success('TOTP 登录已启用');
+              void reload();
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '启用失败'));
+          break;
+        }
+        case 'totp-disable': {
+          void auth
+            .disableTotp()
+            .then(() => {
+              toast.info('TOTP 登录已关闭');
+              void reload();
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '关闭失败'));
+          break;
+        }
+        case 'run-migrations': {
+          void authApi
+            .runMigrations(auth.csrfToken)
+            .then((result) => {
+              if (result.applied.length) toast.success(`已执行 ${result.applied.length} 条迁移`);
+              else toast.info('没有待执行的迁移');
+              void reload();
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '迁移失败'));
+          break;
+        }
+        case 'admin-remove': {
+          const payload = event as { seriesId?: unknown; kind?: unknown } | undefined;
+          const seriesId = String(resolveValue(item.to, merged, ctx.value) ?? payload?.seriesId ?? '');
+          const query = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const userId = String(query.userId ?? '');
+          const kind = String(query.kind ?? payload?.kind ?? '');
+          if (!seriesId || !userId || (kind !== 'favorite' && kind !== 'history')) break;
+          void authApi
+            .adminDelete(userId, kind, seriesId, auth.csrfToken)
+            .then(() => {
+              toast.success('已删除该用户记录');
+              void reload();
+            })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '删除失败'));
           break;
         }
         case 'back':

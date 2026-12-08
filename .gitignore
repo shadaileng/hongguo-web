@@ -22,3 +22,6 @@ docs/reference/
 
 # launcher pid file
 .dev-pids.json
+
+# user module local database
+apps/server/data/

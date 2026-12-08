@@ -1119,6 +1119,371 @@ export const editorPage: PageSchema = {
   },
 };
 
+export const registerPage: PageSchema = {
+  id: 'register',
+  route: '/register',
+  title: '注册',
+  description: '注册账号密码；首个注册用户自动成为管理员。',
+  data: [{ id: 'auth', source: 'auth.read', params: {} }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: '用户中心',
+          title: '注册账号',
+          subtitle: '注册后即可跨设备同步收藏与观看历史；首个注册用户自动成为管理员。',
+        },
+        children: [
+          {
+            type: 'text',
+            props: { text: '$data.auth.error', tone: 'muted' },
+            when: { path: 'data.auth.error', op: 'notEmpty' },
+          },
+          {
+            type: 'text',
+            props: { text: '正在注册…', tone: 'muted' },
+            when: { path: 'data.auth.pending', op: 'eq', value: true },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '账号信息', description: '用户名 3–32 位，密码至少 8 位。' },
+        children: [
+          {
+            type: 'text-field',
+            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
+            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
+          },
+          {
+            type: 'text-field',
+            props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位' },
+            on: { commit: { type: 'set-auth', key: 'password', value: '{$event.value}' } },
+          },
+          {
+            type: 'text-field',
+            props: { label: '确认密码', type: 'password', value: '$data.auth.form.confirm', placeholder: '再输入一次密码' },
+            on: { commit: { type: 'set-auth', key: 'confirm', value: '{$event.value}' } },
+          },
+          {
+            type: 'button',
+            props: { label: '注册并登录', variant: 'primary', disabled: '$data.auth.pending' },
+            on: { click: { type: 'register' } },
+          },
+          {
+            type: 'button',
+            props: { label: '已有账号？去登录', variant: 'ghost' },
+            on: { click: { type: 'navigate', to: '/login' } },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const loginPage: PageSchema = {
+  id: 'login',
+  route: '/login',
+  title: '登录',
+  description: '账号密码与 TOTP 动态码二选一登录；TOTP 不需要 Google 端授权。',
+  data: [{ id: 'auth', source: 'auth.read', params: {} }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'hero',
+        props: {
+          eyebrow: '用户中心',
+          title: '登录',
+          subtitle: '登录后可跨设备同步收藏与观看历史；未登录时仍可继续使用本地记录。',
+        },
+        children: [
+          {
+            type: 'text',
+            props: { text: '$data.auth.error', tone: 'muted' },
+            when: { path: 'data.auth.error', op: 'notEmpty' },
+          },
+          {
+            type: 'text',
+            props: { text: '正在登录…', tone: 'muted' },
+            when: { path: 'data.auth.pending', op: 'eq', value: true },
+          },
+          {
+            type: 'button',
+            props: { label: '没有账号？去注册', variant: 'ghost' },
+            on: { click: { type: 'navigate', to: '/register' } },
+          },
+        ],
+      },
+      {
+        type: 'tab-bar',
+        props: {
+          tabs: [
+            { value: 'password', label: '账号密码' },
+            { value: 'totp', label: 'TOTP 动态码' },
+          ],
+          active: '{$route.query.mode}',
+        },
+        on: {
+          change: { type: 'navigate', to: '/login', query: { mode: '{$event.value}' } },
+        },
+      },
+      {
+        type: 'section',
+        props: { title: '账号密码登录', description: '输入用户名与密码即可登录。' },
+        when: { path: 'route.query.mode', op: 'neq', value: 'totp' },
+        children: [
+          {
+            type: 'text-field',
+            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
+            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
+          },
+          {
+            type: 'text-field',
+            props: { label: '密码', type: 'password', value: '$data.auth.form.password', placeholder: '至少 8 位' },
+            on: { commit: { type: 'set-auth', key: 'password', value: '{$event.value}' } },
+          },
+          {
+            type: 'button',
+            props: { label: '登录', variant: 'primary', disabled: '$data.auth.pending' },
+            on: { click: { type: 'login', method: 'password' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: 'TOTP 动态码登录', description: '输入用户名与 Google Authenticator 当前 6 位码。' },
+        when: { path: 'route.query.mode', op: 'eq', value: 'totp' },
+        children: [
+          {
+            type: 'text-field',
+            props: { label: '用户名', value: '$data.auth.form.username', placeholder: '3–32 位字母数字' },
+            on: { commit: { type: 'set-auth', key: 'username', value: '{$event.value}' } },
+          },
+          {
+            type: 'text-field',
+            props: { label: '动态码', value: '$data.auth.form.code', placeholder: '6 位数字' },
+            on: { commit: { type: 'set-auth', key: 'code', value: '{$event.value}' } },
+          },
+          {
+            type: 'button',
+            props: { label: '使用动态码登录', variant: 'primary', disabled: '$data.auth.pending' },
+            on: { click: { type: 'login', method: 'totp' } },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const accountPage: PageSchema = {
+  id: 'account',
+  route: '/account',
+  title: '账号',
+  description: '查看登录状态、绑定 TOTP 动态码登录、手动同步收藏与历史。',
+  data: [{ id: 'auth', source: 'auth.read', params: {} }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'empty',
+        when: { path: 'data.auth.status', op: 'neq', value: 'authenticated' },
+        props: { message: '尚未登录，请先登录后再管理账号。' },
+      },
+      {
+        type: 'section',
+        props: { title: '当前账号' },
+        when: { path: 'data.auth.status', op: 'eq', value: 'authenticated' },
+        children: [
+          { type: 'heading', props: { text: '{$data.auth.user.username}', level: 2 } },
+          { type: 'badge', props: { text: '{$data.auth.user.role}', tone: 'accent' } },
+          {
+            type: 'button',
+            props: { label: '立即同步收藏与历史', variant: 'secondary', disabled: '$data.auth.pending' },
+            on: { click: { type: 'sync-library' } },
+          },
+          {
+            type: 'button',
+            props: { label: '退出登录', variant: 'ghost', disabled: '$data.auth.pending' },
+            on: { click: { type: 'logout' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: 'TOTP 动态码登录', description: '绑定后可使用 Google Authenticator 的 6 位码独立登录，无需密码。' },
+        when: [
+          { path: 'data.auth.status', op: 'eq', value: 'authenticated' },
+          { path: 'data.auth.totp.available', op: 'eq', value: true },
+        ],
+        children: [
+          {
+            type: 'button',
+            props: { label: '生成 TOTP 密钥', variant: 'primary', disabled: '$data.auth.pending' },
+            when: { path: 'data.auth.user.totpEnabled', op: 'eq', value: false },
+            on: { click: { type: 'totp-setup' } },
+          },
+          {
+            type: 'text',
+            props: { text: '密钥：{$data.auth.setup.secret}', tone: 'muted' },
+            when: { path: 'data.auth.setup.secret', op: 'notEmpty' },
+          },
+          {
+            type: 'text-field',
+            props: { label: '输入 6 位动态码确认绑定', value: '$data.auth.form.code', placeholder: '6 位数字' },
+            when: { path: 'data.auth.setup.secret', op: 'notEmpty' },
+            on: { commit: { type: 'set-auth', key: 'code', value: '{$event.value}' } },
+          },
+          {
+            type: 'button',
+            props: { label: '确认启用', variant: 'primary', disabled: '$data.auth.pending' },
+            when: { path: 'data.auth.setup.secret', op: 'notEmpty' },
+            on: { click: { type: 'totp-enable' } },
+          },
+          {
+            type: 'button',
+            props: { label: '关闭 TOTP 登录', variant: 'danger', disabled: '$data.auth.pending' },
+            when: { path: 'data.auth.user.totpEnabled', op: 'eq', value: true },
+            on: { click: { type: 'totp-disable' } },
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export const adminPage: PageSchema = {
+  id: 'admin',
+  route: '/admin',
+  title: '后台管理',
+  description: '管理员可查看所有用户，并管理指定用户的收藏与观看历史。',
+  data: [{ id: 'users', source: 'admin.users', params: { userId: '{$route.query.userId}' } }],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'empty',
+        when: { path: 'data.users.allowed', op: 'eq', value: false },
+        props: { message: '需要管理员权限才能访问后台。' },
+      },
+      {
+        type: 'section',
+        props: { title: '用户列表', description: '点击一行查看该用户的收藏与历史。' },
+        when: { path: 'data.users.allowed', op: 'eq', value: true },
+        children: [
+          {
+            type: 'data-table',
+            props: {
+              columns: [
+                { key: 'username', label: '用户名' },
+                { key: 'role', label: '角色' },
+                { key: 'id', label: 'ID' },
+              ],
+              rows: '$data.users.items',
+              emptyMessage: '暂无用户',
+            },
+            on: { select: { type: 'navigate', to: '/admin', query: { userId: '{$event.id}' } } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '数据库迁移', description: '用户库版本化迁移状态；新版本上线后如出现待执行项，可在此手动应用。' },
+        when: { path: 'data.users.allowed', op: 'eq', value: true },
+        children: [
+          {
+            type: 'text',
+            props: { text: '当前版本：{$data.users.migrations.current}', tone: 'muted' },
+          },
+          {
+            type: 'stack',
+            props: { gap: 'sm' },
+            children: [
+              { type: 'heading', props: { text: '已应用迁移', level: 3 } },
+              {
+                type: 'text',
+                repeat: { over: '$data.users.migrations.applied', as: 'item' },
+                props: { text: '{$item}', tone: 'muted' },
+              },
+              { type: 'text', props: { text: '无', tone: 'muted' }, when: { path: 'data.users.migrations.applied', op: 'empty' } },
+            ],
+          },
+          {
+            type: 'stack',
+            props: { gap: 'sm' },
+            when: { path: 'data.users.migrations.pending', op: 'notEmpty' },
+            children: [
+              { type: 'heading', props: { text: '待执行迁移', level: 3 } },
+              {
+                type: 'text',
+                repeat: { over: '$data.users.migrations.pending', as: 'item' },
+                props: { text: '{$item}', tone: 'muted' },
+              },
+              {
+                type: 'button',
+                props: { label: '执行迁移', variant: 'primary' },
+                on: { click: { type: 'run-migrations' } },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '用户收藏', description: '点 ✕ 删除该用户的单条收藏。' },
+        when: [
+          { path: 'data.users.allowed', op: 'eq', value: true },
+          { path: 'route.query.userId', op: 'notEmpty' },
+        ],
+        children: [
+          {
+            type: 'history-timeline',
+            props: {
+              items: '$data.users.library.favorites',
+              emptyMessage: '该用户暂无收藏',
+              removeTitle: '删除这条收藏',
+            },
+            on: {
+              remove: {
+                type: 'admin-remove',
+                to: '{$event.seriesId}',
+                query: { userId: '{$route.query.userId}', kind: '{$event.kind}' },
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '用户历史', description: '点 ✕ 删除该用户的单条历史。' },
+        when: [
+          { path: 'data.users.allowed', op: 'eq', value: true },
+          { path: 'route.query.userId', op: 'notEmpty' },
+        ],
+        children: [
+          {
+            type: 'history-timeline',
+            props: {
+              items: '$data.users.library.history',
+              emptyMessage: '该用户暂无历史',
+              removeTitle: '删除这条历史',
+            },
+            on: {
+              remove: {
+                type: 'admin-remove',
+                to: '{$event.seriesId}',
+                query: { userId: '{$route.query.userId}', kind: '{$event.kind}' },
+              },
+            },
+          },
+        ],
+      },
+    ],
+  },
+};
+
 export const pageSchemas: PageSchema[] = [
   homePage,
   catalogPage,
@@ -1128,6 +1493,10 @@ export const pageSchemas: PageSchema[] = [
   libraryPage,
   editorPage,
   settingsPage,
+  loginPage,
+  registerPage,
+  accountPage,
+  adminPage,
 ];
 
 export function getPageSchema(id: string): PageSchema | undefined {

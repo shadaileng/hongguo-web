@@ -14,6 +14,8 @@ import { usePlayStore } from '../stores/play';
 import { useSettingsStore } from '../stores/settings';
 import { useSequelStore } from '../stores/sequels';
 import { getApi } from '../services/client';
+import { authApi, type LibrarySyncItem } from '../services/auth-api';
+import { useAuthStore } from '../stores/auth';
 import { useLibraryStore, type LibraryItem } from '../stores/library';
 import { useSchemaEditorStore } from '../stores/schema-editor';
 
@@ -24,6 +26,23 @@ function text(value: unknown, fallback = ''): string {
 function number(value: unknown, fallback: number): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function timelineItem(row: LibrarySyncItem, kind: 'favorite' | 'history'): Record<string, unknown> {
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = JSON.parse(String(row.payload ?? '{}')) as Record<string, unknown>;
+  } catch {
+    /* keep defaults for malformed payloads */
+  }
+  return {
+    seriesId: row.seriesId,
+    title: String(payload.title ?? row.seriesId),
+    cover: String(payload.cover ?? ''),
+    source: String(payload.source ?? ''),
+    addedAt: number(payload.addedAt, row.updatedAt ?? Date.now()),
+    kind,
+  };
 }
 
 /** Episode metadata for a vid, shared by the data source and the detail→play hand-off. */
@@ -223,6 +242,74 @@ export const dataSources: DataSourceRegistry = {
       hasUpdates: items.some((item) => item.newEpisodes > 0 || item.sequels.length > 0),
       items,
     };
+  },
+
+  'auth.read': async () => {
+    const auth = useAuthStore(pinia);
+    // Live getters keep the schema page in sync with in-flight auth actions
+    // without requiring a page reload at the start of every request.
+    return {
+      get status() { return auth.status; },
+      get pending() { return auth.pending; },
+      get user() { return auth.user; },
+      get isAdmin() { return auth.isAdmin; },
+      get error() { return auth.error; },
+      get form() { return auth.form; },
+      get setup() { return auth.setup; },
+      get totp() {
+        return {
+          enabled: auth.user?.totpEnabled ?? false,
+          available: auth.totpAvailable,
+        };
+      },
+    };
+  },
+
+  'user.library.read': async (params: Record<string, unknown>) => {
+    const library = useLibraryStore(pinia);
+    const requested = typeof params.tab === 'string' ? params.tab : '';
+    const activeTab = requested === 'favorites' || requested === 'history' ? requested : 'favorites';
+    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '' });
+    return {
+      activeTab,
+      favorites: { items: library.favorites.map(withSource) },
+      history: { items: library.history.map(withSource) },
+    };
+  },
+
+  'admin.users': async (params: Record<string, unknown>) => {
+    const auth = useAuthStore(pinia);
+    if (!auth.isAdmin) {
+      return { allowed: false, error: '需要管理员权限', items: [], library: { favorites: [], history: [] } };
+    }
+    const userId = String(params.userId ?? '').trim();
+    try {
+      const [{ items: users }, migrations] = await Promise.all([
+        authApi.adminUsers(),
+        authApi.adminMigrations(),
+      ]);
+      const rows = userId ? (await authApi.adminUserLibrary(userId)).items : [];
+      const selected = users.find((user) => user.id === userId) ?? null;
+      return {
+        allowed: true,
+        error: '',
+        items: users.map((user) => ({ id: user.id, username: user.username, role: user.role })),
+        selected,
+        migrations,
+        library: {
+          favorites: rows.filter((row) => row.kind === 'favorite').map((row) => timelineItem(row, 'favorite')),
+          history: rows.filter((row) => row.kind === 'history').map((row) => timelineItem(row, 'history')),
+        },
+      };
+    } catch (error) {
+      return {
+        allowed: true,
+        error: error instanceof Error ? error.message : '加载失败',
+        items: [],
+        migrations: { current: '', applied: [], pending: [] },
+        library: { favorites: [], history: [] },
+      };
+    }
   },
 
   'editor.read': async () => {

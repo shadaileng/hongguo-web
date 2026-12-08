@@ -8,9 +8,10 @@ const props = withDefaults(
     value?: string;
     placeholder?: string;
     hint?: string;
+    type?: 'text' | 'password';
     actions?: ActionMap;
   }>(),
-  { label: '', value: '', placeholder: '', hint: '' },
+  { label: '', value: '', placeholder: '', hint: '', type: 'text' },
 );
 
 const text = ref(props.value ?? '');
@@ -31,7 +32,7 @@ function commit(): void {
     <span v-if="label" class="mb-1.5 block text-sm font-medium text-ink">{{ label }}</span>
     <input
       v-model="text"
-      type="text"
+      :type="type"
       :placeholder="placeholder"
       class="focus-ring w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-muted"
       @blur="commit"

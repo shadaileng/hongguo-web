@@ -32,7 +32,11 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       SIGNED_PLAYBACK_ENABLED: ${SIGNED_PLAYBACK_ENABLED:-true}
       PYTHON_DECODER_ENABLED: ${PYTHON_DECODER_ENABLED:-true}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      AUTH_SECRET: ${AUTH_SECRET:-}
       CACHE_DB: /data/cache.sqlite
+      USER_DB: /data/user.sqlite
       PYTHON_DECODER_CACHE_DIR: /data/python-decoder
     volumes:
       # 持久化 SQLite 缓存、Python SDK 设备材料与官方二进制材料，重建容器不丢失。

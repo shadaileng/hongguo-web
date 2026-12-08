@@ -22,6 +22,8 @@ import {
 import { SCHEMA_VERSION, pageSchemas } from '@hongguo/schema';
 import { createSignedPlaybackBridge } from './signed-playback.js';
 import type { PythonDecoder } from './python-decoder.js';
+import { MigrationError } from './migrations.js';
+import { AuthError, createUserModule, type UserModule } from './user/index.js';
 
 export interface AppOptions {
   api?: HongguoApi;
@@ -35,12 +37,21 @@ export interface AppOptions {
   cache?: CachePort;
   /** Log level for the BFF console logger (default `info`). */
   logLevel?: LogLevel;
+  /** User module database file; defaults to `USER_DB` or in-memory. */
+  userDb?: string;
+  /** AES key source for TOTP secrets; TOTP login is disabled when absent. */
+  authSecret?: string;
+  /** Disable the whole user module with `AUTH_ENABLED=false`. */
+  authEnabled?: boolean;
+  /** Disable public registration with `ALLOW_REGISTRATION=false`. */
+  allowRegistration?: boolean;
 }
 
 export interface AppContext {
   app: express.Express;
   api: HongguoApi;
   pythonDecoder?: PythonDecoder;
+  user?: UserModule;
 }
 
 const logger = createConsoleLogger('[bff]');
@@ -79,6 +90,11 @@ function envFlag(value: string | undefined, fallback: boolean): boolean {
  */
 function etagMiddleware(): express.RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
+    // Private user data must never be cached or compared by a shared ETag.
+    if (/^\/api\/(auth|me|admin)\//.test(req.path)) {
+      next();
+      return;
+    }
     const originalSend = res.send.bind(res);
     res.send = function send(this: Response, body?: unknown): Response {
       const contentType = String(res.getHeader('content-type') ?? '');
@@ -122,7 +138,7 @@ function rateLimiter(windowMs = 60_000, max = 180) {
   };
 }
 
-export function createApp(options: AppOptions = {}): AppContext {
+export async function createApp(options: AppOptions = {}): Promise<AppContext> {
   const logger = createConsoleLogger('[bff]', {
     level: parseLogLevel(process.env.LOG_LEVEL, options.logLevel ?? 'info'),
     timestamp: 'iso',
@@ -146,6 +162,12 @@ export function createApp(options: AppOptions = {}): AppContext {
       episodeListPort: signed.episodeListPort,
     });
   const api = signed.wrap(baseApi);
+  const user = await createUserModule({
+    dbFile: options.userDb ?? process.env.USER_DB ?? ':memory:',
+    authSecret: options.authSecret ?? process.env.AUTH_SECRET,
+    enabled: options.authEnabled !== false && envFlag(process.env.AUTH_ENABLED, true),
+    allowRegistration: options.allowRegistration !== false && envFlag(process.env.ALLOW_REGISTRATION, true),
+  });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -153,7 +175,8 @@ export function createApp(options: AppOptions = {}): AppContext {
   app.use(
     cors({
       origin: options.allowedOrigins && options.allowedOrigins.length > 0 ? options.allowedOrigins : true,
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'OPTIONS', 'DELETE'],
+      credentials: true,
     }),
   );
   app.use((_req, res, next) => {
@@ -161,6 +184,7 @@ export function createApp(options: AppOptions = {}): AppContext {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
+  if (user) app.use(user.attachUser);
   app.use(express.json({ limit: '32kb' }));
   // Strong ETags + conditional requests (If-None-Match → 304) on every JSON
   // response. Combined with the per-route Cache-Control headers below, this is
@@ -199,6 +223,8 @@ export function createApp(options: AppOptions = {}): AppContext {
       rankings: ['hot-drama', 'hot-real-drama', 'hot-comic-drama', 'hot-ai-drama'],
       signedPlayback: signed.enabled,
       pythonDecoder: signed.pythonDecoder?.enabled ?? false,
+      auth: Boolean(user),
+      totp: user?.totpAvailable ?? false,
     });
   });
 
@@ -347,6 +373,12 @@ export function createApp(options: AppOptions = {}): AppContext {
     res.json(result);
   }));
 
+  if (user) {
+    apiRouter.use('/auth', user.authRouter);
+    apiRouter.use('/me', user.meRouter);
+    apiRouter.use('/admin', user.adminRouter);
+  }
+
   app.use('/api', apiRouter);
 
   // Serve the built web app when present (single-process deployment).
@@ -367,6 +399,16 @@ export function createApp(options: AppOptions = {}): AppContext {
   });
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof AuthError) {
+      res.status(error.status).json({ error: { message: error.message, kind: error.code } });
+      return;
+    }
+    if (error instanceof MigrationError) {
+      res.status(500).json({
+        error: { message: error.message, kind: 'migration-failed', migrationId: error.migrationId },
+      });
+      return;
+    }
     const normalized =
       error instanceof HongguoError
         ? error
@@ -395,5 +437,5 @@ export function createApp(options: AppOptions = {}): AppContext {
     });
   });
 
-  return { app, api, pythonDecoder: signed.pythonDecoder };
+  return { app, api, pythonDecoder: signed.pythonDecoder, user: user ?? undefined };
 }

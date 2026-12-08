@@ -7,6 +7,8 @@ export interface TimelineItem {
   title: string;
   cover: string;
   source: string;
+  /** Cloud library kind, used by admin actions. */
+  kind?: 'favorite' | 'history';
   /** Added timestamp in milliseconds. */
   addedAt: number;
   /** Optional play time in milliseconds (duration of last episode). */

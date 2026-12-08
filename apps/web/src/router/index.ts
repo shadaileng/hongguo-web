@@ -13,6 +13,10 @@ const router = createRouter({
     { path: '/history', redirect: () => ({ path: '/library', query: { tab: 'history' } }) },
     { path: '/editor', name: 'editor', component: SchemaPage, props: { schemaId: 'editor' } },
     { path: '/settings', name: 'settings', component: SchemaPage, props: { schemaId: 'settings' } },
+    { path: '/login', name: 'login', component: SchemaPage, props: { schemaId: 'login' } },
+    { path: '/register', name: 'register', component: SchemaPage, props: { schemaId: 'register' } },
+    { path: '/account', name: 'account', component: SchemaPage, props: { schemaId: 'account' } },
+    { path: '/admin', name: 'admin', component: SchemaPage, props: { schemaId: 'admin' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior(_to, _from, savedPosition) {

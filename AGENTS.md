@@ -6,15 +6,15 @@
 
 - 这是 `jackotom/hongguo-drama`（GPL-3.0-only）的 **Web 形态重新实现**，不是 Electron 桌面端的 1:1 移植。
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
-- 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、账号、自动更新、安装包）。
-- 不使用任何登录、付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.20.3`；Schema 文档版本 `SCHEMA_VERSION = '1.4.0'`。
+- 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、自动更新、安装包）。
+- 本项目自建用户模块，支持账号密码 / TOTP 二选一登录；不接入上游账号，不使用付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
+- 当前版本 `0.23.2`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
 
 ## 2. 技术栈与目录
 
 ```text
 packages/core       @hongguo/core        框架无关的解析核心（端口 + providers + service 编排）
-packages/schema     @hongguo/schema       8 份页面 Schema、动作、节点注册表、版本校验
+packages/schema     @hongguo/schema       12 份页面 Schema、动作、节点注册表、版本校验
 packages/signing    @hongguo/signing      Node-only 设备注册、V5 签名、解密与媒体代理
 packages/client     @hongguo/client       浏览器/BFF REST 客户端（BffClient）
 apps/server         @hongguo/server       Express BFF（/api/*，缓存 / 限流 / SSRF 防护）
@@ -71,11 +71,13 @@ pnpm run docker:logs
 
 ### 4.3 BFF 取源链路
 
-- `apps/server/src/app.ts` 创建 Express app：`createApp(options)` 返回 `{ app, api, pythonDecoder }`。`api = signed.wrap(baseApi)`。
+- `apps/server/src/app.ts` 创建 Express app：`await createApp(options)` 返回 `{ app, api, pythonDecoder, user }`（异步等待用户库迁移）。`api = signed.wrap(baseApi)`。
 - `/api/*` 路由（只读或幂等查询）：
   - 基础设施：`/api/health`、`/api/config`、`/api/schemas`、`/api/media/:token`（Range 解密代理，先于限流注册）
   - 数据路由：`/api/catalog`、`/api/search`、`/api/detail/:seriesId`、`/api/new-releases`、`/api/suggest`、`/api/series/search`、`/api/series/sequels/:seriesId`、`/api/series/plan/:seriesId`、`POST /api/series/related`、`/api/play`
   - 数据路由挂 `Cache-Control: public, max-age=30, stale-while-revalidate=300`；ETag 中间件对 JSON 生成 SHA-1 强 ETag，`If-None-Match` 命中返回 304。
+  - 私有路由：`/api/auth/*`（注册、密码/TOTP 登录、TOTP 绑定、登出、当前用户）、`/api/me/library`、`/api/admin/users`、`/api/admin/migrations`、`POST /api/admin/migrations/run`、`/api/admin/users/:id/library`，统一 `no-store`、跳过 ETag、会话 + CSRF 保护。
+  - 用户库 Schema 由 `umzug` 调度：`apps/server/src/migrations.ts` 提供基于 `schema_migrations` 的自定义存储与单事务包装，启动时按 ID 升序执行 `apps/server/src/user/migrations.ts`；失败回滚并抛出带 `migrationId` 的 `MigrationError`。
 - 播放取源顺序：**Python SDK 解码 → V5 签名路由 → 公开 fallback**；SDK 关闭时退回 V5 优先。成功结果缓存 45 秒（key `vid|quality`，LRU 64），任一失败自动降级，不抛 5xx。
 - 搜索链路：官网公开搜索失败 → App 签名搜索；两者皆失败才抛错。近期上新失败返回 `[]`。
 - 全集列表：签名 App `POST /novel/player/video_detail/v1/` 由 `episodeListPort` 注入 core，与公开前 5 集按 `vid_index` 合并。
@@ -92,7 +94,8 @@ pnpm run docker:logs
 - 仓库**不读取 `.env` 文件**（没有 dotenv）；`.env` / `.env.example` 只供 compose 插值与人工参考，改文件不会改变运行行为。
 - `apps/server/src/index.ts` 与 `app.ts` 读取：
   - `PORT` = `8787`、`HOST` = `0.0.0.0`、`ALLOWED_ORIGINS` = 空（逗号分隔）
-  - `CACHE_DB` = 空（内存缓存；非空则 SQLite）
+  - `CACHE_DB` = 空（内存缓存；非空则 SQLite）；`USER_DB` 默认 `/data/user.sqlite`（Docker）或 `data/user.sqlite`（本地），存用户与收藏/历史
+  - `AUTH_ENABLED` / `ALLOW_REGISTRATION` 默认 `true`；`AUTH_SECRET` 为空时只启用账号密码登录，TOTP 绑定与登录不可用
   - `SIGNED_PLAYBACK_ENABLED` / `PYTHON_DECODER_ENABLED` / `PLAY_RETRY_ENABLED` 默认 `true`，仅显式 `0`/`false` 关闭（`PLAY_RETRY_ENABLED` 控制播放链路全部失败后的整链重试）
   - `LOG_LEVEL` = `info`（`debug`/`info`/`warn`/`error`，ISO 时间戳）
   - `PYTHON_BIN` = 未设则 `python`；`PYTHON_DECODER_CACHE_DIR` 见 4.4
@@ -120,7 +123,8 @@ pnpm run docker:logs
 
 ### 6.3 安全与边界
 
-- 设备身份、签名头、密钥、Cookie、完整媒体 URL **不得写入日志或下发前端**。日志只记错误码/阶段。
+- 设备身份、签名头、密钥、Cookie 内容、完整媒体 URL **不得写入日志或下发前端脚本**。会话仅经 httpOnly Cookie 传递，前端只拿 CSRF token。日志只记错误码/阶段。
+- 用户密码用 `scrypt` 加盐哈希；TOTP 密钥用 `AUTH_SECRET` 做 AES-256-GCM 加密；动态码单次消费；私有接口 `no-store` 且跳过 ETag；写接口校验 CSRF 与归属。
 - 所有外部请求走 Host 白名单、`redirect: 'manual'`、响应体积上限；SSRF 防护不可关闭。
 - 前端只能拿到 `/api/media/:token` 这类不透明代理地址。
 - Python sidecar 只用 stdio，不开网络监听；设备材料按 hash 校验，失败一律降级公开片源。
@@ -143,7 +147,7 @@ pnpm run docker:logs
 - V5 签名 preload 路由返回的 `video_model` 是 JSON 字符串、内层 `video_list` 可能是数组（360p–1080p 五档 + `spade_a`）；`parseSignedPlayResponse()` 同时兼容对象与数组两种形态。
 - 真实剧集 `7711182077240036377` 第 1/6/100/311 集均可解析 1080p HEVC 并经媒体代理解密播放。
 - 清晰度档位 `auto/1080p/720p/540p/480p/360p` 已贯通到取源参数且不静默降级；播放中无缝切换仍属待完善。
-- 登录、付费、DRM 绕过不在范围内；上游按设计排除的能力见 `docs/references/02-原项目移植进度跟踪.md`。
+- 自建用户模块（账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台）已纳入范围；上游账号、付费、DRM 绕过仍不在范围内。详见 `docs/plans/21-用户模块与多端同步方案.md` 与 `docs/references/02-原项目移植进度跟踪.md`。
 
 ## 8. 排障入口
 
@@ -161,10 +165,10 @@ pnpm run docker:logs
 
 更多排障见 `docs/guides/01-本地开发与运行.md`。
 
-## 9. 当前状态快照（2026-12-05）
+## 9. 当前状态快照（2026-12-07）
 
-- 版本 `0.20.3`，Schema `1.4.0`，文档版本关联 v1.91.3。
-- 测试 **149/149**（core 60 + schema 14 + signing 69 + web 6，构建后）。
+- 版本 `0.23.2`，Schema `1.6.0`，文档版本关联 v1.94.2。
+- 测试 **156/156**（core 60 + schema 15 + signing 69 + server 4 + web 8，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
-- 已完成：8 页 Schema 路由、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署。
-- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行。
+- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理。
+- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认。

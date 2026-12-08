@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { appNav } from '@hongguo/schema';
+import { useAuthStore } from './stores/auth';
 import { useSettingsStore } from './stores/settings';
 import { useLoadingStore } from './stores/loading';
 import { useUiStore } from './stores/ui';
@@ -12,7 +13,10 @@ import GlobalLoadingBar from './components/GlobalLoadingBar.vue';
 const settings = useSettingsStore();
 const loading = useLoadingStore();
 const ui = useUiStore();
+const auth = useAuthStore();
 const route = useRoute();
+
+onMounted(() => void auth.bootstrap());
 
 /**
  * Page revalidation is tracked separately from network requests: a cached
@@ -79,6 +83,45 @@ const modeLabel = computed(() => (settings.mode === 'bff' ? 'BFF 模式' : '直�
             {{ item.label }}
           </RouterLink>
         </nav>
+
+        <div class="ml-auto flex items-center gap-1">
+          <template v-if="!auth.isAuthenticated">
+            <RouterLink
+              to="/login"
+              class="focus-ring rounded-full bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent-strong"
+            >
+              登录
+            </RouterLink>
+            <RouterLink
+              to="/register"
+              class="focus-ring rounded-full px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
+            >
+              注册
+            </RouterLink>
+          </template>
+          <template v-else>
+            <RouterLink
+              v-if="auth.isAdmin"
+              to="/admin"
+              class="focus-ring rounded-full px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
+            >
+              后台
+            </RouterLink>
+            <RouterLink
+              to="/account"
+              class="focus-ring rounded-full px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
+            >
+              {{ auth.user?.username }}
+            </RouterLink>
+            <button
+              type="button"
+              class="focus-ring rounded-full px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
+              @click="auth.logout()"
+            >
+              登出
+            </button>
+          </template>
+        </div>
 
         <span
           class="hidden rounded-full border border-line px-3 py-1 text-xs text-muted sm:inline-flex"

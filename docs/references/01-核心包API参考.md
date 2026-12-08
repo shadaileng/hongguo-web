@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.20 |
+> | 文档版本 | v1.0.23 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-07 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
@@ -14,6 +14,9 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-08 | v1.0.23 | §9.3 动作类型新增 `register`，对齐独立注册页（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
+> | 2026-12-07 | v1.0.22 | §11.8 新增管理员迁移状态/执行接口与 `migration-failed` 错误（[22 号方案](../plans/22-数据库迁移管理方案.md)） |
+> | 2026-12-07 | v1.0.21 | §11.8 新增用户模块 REST 契约（账号密码 / TOTP、云端收藏历史与管理员接口，[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-07 | v1.0.20 | §9.3 动作类型对齐当前实现，新增 `remove-favorite`（我的页双 tab 时间轴，[20 号方案](../plans/20-历史与收藏统一时间轴方案.md)） |
 > | 2026-12-05 | v1.0.19 | §3/§10 补充 `listSeriesPlan()` 与 `GET /api/series/plan/:seriesId`：官方系列季列表 |
 > | 2026-12-05 | v1.0.18 | §3 补充 `seriesBaseMatches()`：同系列标题允许省略副标题（前缀变体），修复短标题续集被漏掉 |
@@ -417,7 +420,9 @@ type SchemaActionType =
   | 'favorite' | 'find-sequels' | 'play-next'
   | 'remove-history' | 'remove-favorite' | 'check-updates'
   | 'select-schema' | 'draft-schema' | 'save-schema' | 'reset-schema'
-  | 'load-schema-remote' | 'toggle-fullscreen';
+  | 'load-schema-remote' | 'toggle-fullscreen'
+  | 'set-auth' | 'register' | 'login' | 'logout' | 'sync-library'
+  | 'totp-setup' | 'totp-enable' | 'totp-disable' | 'admin-remove';
 
 interface SchemaAction {
   type: SchemaActionType;
@@ -426,6 +431,7 @@ interface SchemaAction {
   key?: string;                         // set：设置键（支持点路径）
   value?: SchemaValue;
   event?: string;
+  method?: 'password' | 'totp';          // login：二选一登录方式
 }
 ```
 
@@ -570,6 +576,34 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 ```json
 { "error": { "message": "缺少搜索关键词 q", "kind": "input", "retryable": false } }
 ```
+
+### 11.8 用户模块 REST 契约
+
+私有路由（`/api/auth/*`、`/api/me/*`、`/api/admin/*`）统一：
+
+- `Cache-Control: no-store`，跳过 ETag 中间件。
+- 会话通过 `hg_session` httpOnly Cookie 传递；写操作需要 `x-csrf-token` 请求头。
+- 错误响应为 `{ error: { message, kind } }`，常见 `kind`：`input`、`unauthorized`、`forbidden`、`csrf`、`conflict`、`rate-limited`、`config`、`not-found`、`migration-failed`（后者附带 `migrationId`）。
+
+| 方法 | 路由 | 请求体 / 参数 | 成功响应 |
+|------|------|---------------|----------|
+| POST | `/api/auth/register` | `{ username, password }` | `{ user, csrfToken }` |
+| POST | `/api/auth/login/password` | `{ username, password }` | `{ user, csrfToken }` |
+| POST | `/api/auth/login/totp` | `{ username, code }` | `{ user, csrfToken }` |
+| POST | `/api/auth/logout` | — | `{ ok: true }` |
+| GET | `/api/auth/me` | — | `{ user, csrfToken, totp }` |
+| POST | `/api/auth/totp/setup` | — | `{ secret, uri }` |
+| POST | `/api/auth/totp/enable` | `{ code }` | `{ ok: true }` |
+| POST | `/api/auth/totp/disable` | — | `{ ok: true }` |
+| GET | `/api/me/library` | `since`、`deviceId` | `{ items, serverTime }` |
+| POST | `/api/me/library` | `{ deviceId, items }` | `{ ok, count, serverTime }` |
+| GET | `/api/admin/users` | — | `{ items }` |
+| GET | `/api/admin/migrations` | — | `{ current, applied, pending }` |
+| POST | `/api/admin/migrations/run` | — + CSRF | `{ applied, skipped }` |
+| GET | `/api/admin/users/:id/library` | `id` | `{ items }` |
+| DELETE | `/api/admin/users/:id/library/:kind/:seriesId` | `id`、`kind`、`seriesId` + CSRF | `{ ok: true }` |
+
+`user` 形如 `{ id, username, role: 'user' | 'admin', totpEnabled }`。`items` 中的 `kind` 为 `favorite` / `history`，`payload` 为 JSON 字符串，`deletedAt` 非 `null` 表示墓碑删除。首个注册用户自动成为 `admin`。详见 [用户模块与多端同步方案](../plans/21-用户模块与多端同步方案.md)。
 
 ## 12. 上游契约
 

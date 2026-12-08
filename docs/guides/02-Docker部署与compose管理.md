@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.2.1 |
+> | 文档版本 | v1.3.1 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-02 |
 > | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速 |
@@ -16,6 +16,8 @@
 > |------|:----:|------|
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
 > | 2026-12-02 | v1.1.0 | 新增：构建时通过 `APT_MIRROR`（apt 源）和 `PIP_MIRROR`（pip 源）开关打开国内加速节点 |
+> | 2026-12-07 | v1.3.1 | `/data/user.sqlite` 增加 `schema_migrations` 版本表说明，升级时勿单独删除该表（[22 号方案](../plans/22-数据库迁移管理方案.md)） |
+> | 2026-12-07 | v1.3.0 | 新增用户模块环境变量（`AUTH_ENABLED` / `ALLOW_REGISTRATION` / `AUTH_SECRET`）与 `/data/user.sqlite` 持久化说明（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-02 | v1.2.1 | SDK 材料改为直接放入 `hongguo-data` 卷的 `/data/python-decoder/`，去掉 `sdk-assets/` 宿主机挂载与 entrypoint |
 >
 > **关联文档**：[本地开发与运行](./01-本地开发与运行.md)、[Python 解码 Sidecar 方案](../plans/05-Python解码Sidecar方案.md)、[总体架构与模块划分](../architecture/01-总体架构与模块划分.md)
@@ -117,6 +119,9 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `ALLOWED_ORIGINS` | 空 | 允许跨域的来源，英文逗号分隔；留空表示只允许同源 |
 | `SIGNED_PLAYBACK_ENABLED` | `true` | V5 签名播放路由；`false`/`0` 关闭 |
 | `PYTHON_DECODER_ENABLED` | `true` | Python SDK 解码 sidecar；`false`/`0` 关闭后只走公开/V5 兜底 |
+| `AUTH_ENABLED` | `true` | 用户模块总开关；`false`/`0` 关闭登录、同步与管理员接口 |
+| `ALLOW_REGISTRATION` | `true` | 是否允许公开注册；首个注册用户自动成为管理员 |
+| `AUTH_SECRET` | 空 | TOTP 密钥加密主密钥；留空时仅提供账号密码登录，TOTP 绑定不可用 |
 
 容器内固定的变量（一般不需要改）：
 
@@ -125,6 +130,7 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `PORT` | `8787` |
 | `HOST` | `0.0.0.0` |
 | `CACHE_DB` | `/data/cache.sqlite` |
+| `USER_DB` | `/data/user.sqlite` |
 | `PYTHON_DECODER_CACHE_DIR` | `/data/python-decoder` |
 | `PYTHON_BIN` | `/opt/python-decoder/bin/python` |
 | `PYTHONDONTWRITEBYTECODE` | `1` |
@@ -133,11 +139,12 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 
 ## 5. 数据持久化
 
-命名卷 `hongguo-data` 挂载到 `/data`，保存两类**不含密钥的**运行状态：
+命名卷 `hongguo-data` 挂载到 `/data`，保存三类运行状态（不含 TOTP 主密钥）：
 
 | 路径 | 用途 |
 |:-----|:-----|
 | `/data/cache.sqlite` | BFF 的 `CACHE_DB`：目录/详情/播放结果的短 TTL 缓存 |
+| `/data/user.sqlite` | BFF 的 `USER_DB`：用户、会话、收藏与历史、`schema_migrations` 版本表；密码为加盐哈希，TOTP 密钥加密后落库。升级时保留该文件由 BFF 自动迁移 |
 | `/data/python-decoder/device.json` | 匿名设备注册结果（Python sidecar 复用，避免每次重建都重新注册） |
 | `/data/python-decoder/` 其他文件 | 官方 SDK 材料缓存（`.so` / config，按 hash 校验） |
 
@@ -231,7 +238,7 @@ node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1
 
 - 镜像内**不写入**任何设备身份、签名头、Cookie 或完整媒体 URL 到日志；日志只记录错误码与阶段。
 - 前端拿到的仍然是 `/api/media/:token` 这类不透明代理地址。
-- 不包含登录、付费绕过或 DRM 绕过能力；只使用官方公开接口与匿名设备身份。
+- 自建用户模块支持账号密码 / TOTP 二选一登录；不接入上游账号，不包含付费绕过或 DRM 绕过能力；只使用官方公开接口与匿名设备身份。
 - `.dockerignore` 排除 `.env*`，避免本地密钥进入构建上下文与镜像层。
 - 容器以非 root 运行，应用数据只写 `/data` 卷。
 

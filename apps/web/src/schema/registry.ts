@@ -2,6 +2,7 @@ import type { Component } from 'vue';
 import ActionButton from '../components/ui/ActionButton.vue';
 import BadgePill from '../components/ui/BadgePill.vue';
 import CoverImage from '../components/ui/CoverImage.vue';
+import DataTable from '../components/ui/DataTable.vue';
 import CodeEditor from '../components/ui/CodeEditor.vue';
 import DramaCard from '../components/ui/DramaCard.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
@@ -42,6 +43,7 @@ export const componentRegistry: Record<string, Component> = {
   'tag-list': TagList,
   cover: CoverImage,
   'code-editor': CodeEditor,
+  'data-table': DataTable,
   'drama-card': DramaCard,
   'episode-grid': EpisodeGrid,
   'video-player': VideoPlayer,
