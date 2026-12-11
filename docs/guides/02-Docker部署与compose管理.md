@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.4.0 |
+> | 文档版本 | v1.4.1 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速、ModelScope 创空间部署 |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.4.1 | §11.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-11 | v1.4.0 | 新增 ModelScope 创空间部署章节：7860 端口、Secrets、`/mnt/workspace`、发布脚本与离线自检（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
 > | 2026-12-02 | v1.1.0 | 新增：构建时通过 `APT_MIRROR`（apt 源）和 `PIP_MIRROR`（pip 源）开关打开国内加速节点 |
@@ -296,6 +297,16 @@ Docker 类型创空间不读取 `ms_deploy.json` 的 `environment_variables`，�
 
 - 必填：`AUTH_SECRET`（TOTP 密钥加密主密钥）。
 - 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`。
+
+生成 `AUTH_SECRET`（256 位随机值）：
+
+```bash
+openssl rand -hex 32
+# 无 openssl 时：
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+输出只写入 `.env.modelscope` 或 GitHub Secrets，不要提交；丢失后已绑定的 TOTP 密钥无法解密。
 
 创空间地址：`https://{owner}-{studio}.ms.show`。Web 与 BFF 同源，不需要 `ALLOWED_ORIGINS`；首次注册的管理员应及时保管密码/TOTP。发布后需实测 `Set-Cookie` 是否带 `Secure`、`x-csrf-token` 是否被网关透传。
 

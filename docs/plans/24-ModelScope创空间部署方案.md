@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 24 |
-> | 文档版本 | v1.1.1 |
+> | 文档版本 | v1.1.2 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 参考 TennisDiary，把本项目单镜像 Web+BFF 部署到魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`） |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.1.2 | §3.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令 |
 > | 2026-12-11 | v1.1.1 | 回填文档站构建验收：VitePress 排除 gitignored 的 `docs/reference/` 参考代码副本，`pnpm run docs:build` 通过 |
 > | 2026-12-11 | v1.1.0 | 实施交付物已落地：专用 Dockerfile / `ms_deploy.json` / 部署脚本 / CI / 配置模板；离线自检通过，线上部署与验收待执行 |
 > | 2026-12-11 | v1.0.0 | 初版：梳理参考项目做法、端口与持久化映射、Secrets/CI 流程、网关与 SDK 材料风险 |
@@ -128,6 +129,16 @@ ModelScope Studio（Docker sdk，2 vCPU / 16 G）
 - `ALLOWED_ORIGINS` 留空：Web 与 API 同源，不需要跨域白名单。
 - 需要临时调整开关时，也可以用同一个 `/secrets` API 写入同名 key；脚本只打印 key 名，不打印 value。
 - `AUTH_SECRET` 未配置时 TOTP 绑定不可用，但账号密码登录仍可用；生产环境必须设置强随机值。
+
+生成命令：
+
+```bash
+openssl rand -hex 32
+# 无 openssl 时：
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+输出只写入 `.env.modelscope` 或 GitHub Secrets，不提交；丢失后已绑定的 TOTP 密钥无法解密。
 
 ### 3.5 发布脚本与 CI
 

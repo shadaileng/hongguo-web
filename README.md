@@ -61,6 +61,7 @@ docker compose up -d --build
 
 ```bash
 cp .env.modelscope.example .env.modelscope
+# 生成 AUTH_SECRET：openssl rand -hex 32
 # 填入 MODEL_SCOPE_TOKEN / MODEL_SCOPE_USERNAME / AUTH_SECRET 等
 pnpm run deploy:modelscope -- --dry-run   # 离线自检，不调用 API、不推送
 pnpm run deploy:modelscope                # 创建/复用创空间、设置 Secrets、推送 master
