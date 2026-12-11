@@ -79,7 +79,7 @@ docs/
 | 用户模块与多端同步方案 | v1.0.7 | 方案 | [plans/21](./plans/21-用户模块与多端同步方案.md) | 注册页、回车提交、加载反馈、账号密码 / TOTP 登录、服务端收藏/历史同步、管理员后台与用户删除 | 🏁 已完成 |
 | 数据库迁移管理方案 | v1.0.2 | 方案 | [plans/22](./plans/22-数据库迁移管理方案.md) | `USER_DB` 基于 Umzug 的版本化迁移、状态查询与管理员手动执行 | 🏁 已完成 |
 | 上游全链路故障播放降级方案 | v1.0.1 | 方案 | [plans/23](./plans/23-上游全链路故障播放降级方案.md) | 取源全失败保住旧播放源、集数降级不覆盖完整列表、BFF stale-if-error | 🏁 已完成 |
-| ModelScope 创空间部署方案 | v1.1.0 | 方案 | [plans/24](./plans/24-ModelScope创空间部署方案.md) | 参考 TennisDiary：单镜像 Web+BFF 上魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`）；代码/CI 已就绪，线上部署与验收待执行 | 🚧 进行中 |
+| ModelScope 创空间部署方案 | v1.1.1 | 方案 | [plans/24](./plans/24-ModelScope创空间部署方案.md) | 参考 TennisDiary：单镜像 Web+BFF 上魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`）；代码/CI 已就绪，线上部署与验收待执行 | 🚧 进行中 |
 | 总体架构与模块划分 | v1.6.4 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`、注册/用户模块与 Umzug 迁移调度）、端口适配器、Schema 运行时与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.1.5 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建项目的分阶段步骤、配置原文、注册页/SCHEMA 1.6.0、用户删除与 Umzug 异步迁移 | 🚧 进行中 |
 | 本地开发与运行 | v1.4.51 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、用户模块环境变量、播放链路日志、`check:chain` 诊断、分集补全与 SDK 材料排障、媒体代理与前端 Toast 排障 | 🚧 进行中 |
@@ -224,6 +224,7 @@ docs/
 | 0.24.1 | v1.96.0 | 上游全链路故障播放降级：保住旧播放源与完整集数，BFF stale-if-error；全仓 165/165 |
 | 0.24.1 | v1.97.0 | 新增 `pnpm run check:degradation` 后端故障注入检测（3/3 通过），不改生产默认行为 |
 | 0.25.0 | v1.98.0 | 新增 ModelScope 创空间部署产物（7860 / Secrets / `/mnt/workspace`）：Dockerfile、发布脚本、CI 与指南；线上验证待执行 |
+| 0.25.1 | v1.98.1 | 修复文档站构建：VitePress 排除 gitignored 的 `docs/reference/` 参考代码副本 |
 
 ## 执行进度
 

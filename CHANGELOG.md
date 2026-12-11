@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.1] - 2026-12-11
+
+### Fixed
+
+- 修复 `pnpm run docs:build` 被 gitignored 的 `docs/reference/` 参考代码副本阻断：VitePress 配置新增 `srcExclude: ['reference/**/*.md']`，只编译项目自身文档。
+
 ## [0.25.0] - 2026-12-11
 
 ### Added

@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 24 |
-> | 文档版本 | v1.1.0 |
+> | 文档版本 | v1.1.1 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 参考 TennisDiary，把本项目单镜像 Web+BFF 部署到魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`） |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.1.1 | 回填文档站构建验收：VitePress 排除 gitignored 的 `docs/reference/` 参考代码副本，`pnpm run docs:build` 通过 |
 > | 2026-12-11 | v1.1.0 | 实施交付物已落地：专用 Dockerfile / `ms_deploy.json` / 部署脚本 / CI / 配置模板；离线自检通过，线上部署与验收待执行 |
 > | 2026-12-11 | v1.0.0 | 初版：梳理参考项目做法、端口与持久化映射、Secrets/CI 流程、网关与 SDK 材料风险 |
 >
@@ -201,7 +202,7 @@ ModelScope Studio（Docker sdk，2 vCPU / 16 G）
 - [ ] 创建收藏后重启创空间，`user.sqlite`、`schema_migrations` 与收藏仍存在；`cache.sqlite` 未损坏。
 - [x] 发布脚本 `--dry-run` 离线自检通过且不输出 `AUTH_SECRET`、Cookie、`MODEL_SCOPE_TOKEN` 或完整媒体 URL；线上重复推送不 force push 待验证。
 - [x] 静态核对本地 Compose 仍为 8787，未被魔搭专用配置影响。
-- [ ] `pnpm run docs:build` 通过，README 与侧边栏可访问本方案（当前受工作区预存 `docs/reference/TennisDiary` 中的无效 Markdown 阻断，与本方案改动无关）。
+- [x] `pnpm run docs:build` 通过，README 与侧边栏可访问本方案。
 
 ## 7. 风险与后备
 

@@ -5,6 +5,8 @@ export default defineConfig({
   title: '红果短剧 Web',
   description: 'Vue 3 + Pinia + Tailwind 的数据驱动红果短剧 Web 客户端文档',
   cleanUrls: true,
+  // docs/reference/ 是 gitignored 的参考代码副本，不是文档站内容。
+  srcExclude: ['reference/**/*.md'],
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
