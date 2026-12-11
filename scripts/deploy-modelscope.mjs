@@ -24,6 +24,7 @@ const logWarn = (message) => console.log(`[WARN]  ${message}`);
 const fail = (message) => {
   throw new Error(message);
 };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function redact(text) {
   let output = String(text ?? '');
@@ -230,10 +231,14 @@ function runGit(args, cwd, { allowFailure = false } = {}) {
     const detail = redact(result.stderr || result.stdout || `exit ${result.status}`).trim();
     fail(`git ${args[0]} 失败：${detail}`);
   }
-  return { status: result.status ?? 1, stdout: redact(result.stdout ?? '') };
+  return {
+    status: result.status ?? 1,
+    stdout: redact(result.stdout ?? ''),
+    stderr: redact(result.stderr ?? ''),
+  };
 }
 
-function prepareGitBase(target) {
+async function prepareGitBase(target, { created = false } = {}) {
   const remote = `https://oauth2:${TOKEN}@${MS_HOST}/studios/${USERNAME}/${STUDIO}.git`;
 
   runGit(['init', '-q'], target);
@@ -242,13 +247,21 @@ function prepareGitBase(target) {
   runGit(['config', 'user.email', `${USERNAME}@users.modelscope.cn`], target);
   runGit(['remote', 'add', 'origin', remote], target);
 
-  const fetched = runGit(['fetch', 'origin', 'master'], target, { allowFailure: true });
+  // 刚创建的创空间 Git 仓库可能尚未就绪；重试后再判定为空仓库。
+  const maxAttempts = created ? 6 : 2;
+  let fetched = { status: 1 };
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    fetched = runGit(['fetch', 'origin', 'master'], target, { allowFailure: true });
+    if (fetched.status === 0) break;
+    if (attempt < maxAttempts) await sleep(5_000);
+  }
+
   if (fetched.status === 0) {
     runGit(['checkout', '-q', '-B', 'master', 'FETCH_HEAD'], target);
     logInfo('已基于远端 master 建立基底');
   } else {
     runGit(['checkout', '-q', '-B', 'master'], target);
-    logInfo('远端暂无 master，创建空分支（首次部署）');
+    logInfo('远端暂无可用 master，创建空分支（首次部署）');
   }
 }
 
@@ -262,8 +275,30 @@ function commitAndPush(target) {
     logInfo('内容与远端基底一致，跳过新提交');
   }
 
-  runGit(['push', '-u', 'origin', 'master'], target);
-  logOk('代码已推送到魔搭创空间 master 分支（未使用 force push）');
+  const push = runGit(['push', '-u', 'origin', 'master'], target, { allowFailure: true });
+  if (push.status === 0) {
+    logOk('代码已推送到魔搭创空间 master 分支（未使用 force push）');
+    return;
+  }
+
+  const detail = (push.stderr || push.stdout || `exit ${push.status}`).trim();
+  if (/fetch first|non-fast-forward|rejected/i.test(detail)) {
+    logWarn('远端 master 有新提交，尝试基于远端 rebase 后重推');
+    const fetched = runGit(['fetch', 'origin', 'master'], target, { allowFailure: true });
+    if (fetched.status === 0) {
+      const rebased = runGit(['rebase', 'FETCH_HEAD'], target, { allowFailure: true });
+      if (rebased.status === 0) {
+        const retry = runGit(['push', '-u', 'origin', 'master'], target, { allowFailure: true });
+        if (retry.status === 0) {
+          logOk('代码已推送到魔搭创空间 master 分支（rebase 后重试成功，未使用 force push）');
+          return;
+        }
+        fail(`git push 重试失败：${(retry.stderr || retry.stdout || `exit ${retry.status}`).trim()}`);
+      }
+      fail(`git rebase 失败：${(rebased.stderr || rebased.stdout || `exit ${rebased.status}`).trim()}`);
+    }
+  }
+  fail(`git push 失败：${detail}`);
 }
 
 function studioPath() {
@@ -302,7 +337,7 @@ async function ensureStudio() {
   const existing = await apiRequest(studioPath());
   if (existing.ok && !isApiError(existing.data)) {
     logOk('创空间已存在，自动复用');
-    return;
+    return false;
   }
   if (existing.status !== 404) {
     fail(`预检创空间失败（HTTP ${existing.status}）：${redact(messageOf(existing.data))}`);
@@ -322,6 +357,7 @@ async function ensureStudio() {
     fail(`创建创空间失败（HTTP ${created.status}）：${redact(messageOf(created.data))}`);
   }
   logOk('创空间创建成功');
+  return true;
 }
 
 async function setSecrets() {
@@ -381,7 +417,9 @@ async function main() {
 
   const target = mkdtempSync(path.join(tmpdir(), 'hongguo-ms-'));
   try {
-    if (!DRY_RUN) prepareGitBase(target);
+    // 先创建/确认创空间，再拉远端 master；否则首次创建后远端可能带初始提交。
+    const created = !DRY_RUN && (await ensureStudio());
+    if (!DRY_RUN) await prepareGitBase(target, { created });
     copyDeploymentFiles(target);
 
     if (DRY_RUN) {
@@ -390,7 +428,6 @@ async function main() {
       return;
     }
 
-    await ensureStudio();
     await setSecrets();
     commitAndPush(target);
     await triggerDeploy();
