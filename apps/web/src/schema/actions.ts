@@ -283,7 +283,10 @@ export function useSchemaActions(
         case 'sync-library': {
           void library
             .syncFromCloud(true)
-            .then(() => toast.success('已同步收藏与历史'))
+            .then(() => {
+              if (library.pendingChanges.length) toast.error('部分变更尚未同步，已保留在本地，将在下次进入时重试');
+              else toast.success('已同步收藏与历史');
+            })
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '同步失败'));
           break;
         }

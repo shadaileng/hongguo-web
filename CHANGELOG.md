@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.0] - 2026-12-11
+
+### Added
+
+- 历史记录卡片封面左上角新增「看到第 N 集」角标：播放写历史时记录当前 vid 对应的 1-based 集数，随本地存储与云端同步持久化，多端与后台历史列表均可显示。
+
+## [0.25.4] - 2026-12-11
+
+### Fixed
+
+- 修复添加收藏/历史后后台不同步：服务端剧集 ID 校验放行外部源复合 ID（如 `dramabox:123`）；前端把变更先入持久化队列再上行，登录未完成或请求失败时不再静默丢弃，下次同步自动重试。
+- 修复同步请求失败导致已登录用户被误判为游客；强制同步时补传本地独有条目，并在先推后拉顺序下避免已删除条目被云端复活。
+- 全仓测试增至 169/169（core 63 + schema 16 + signing 69 + server 4 + web 17）。
+
 ## [0.25.3] - 2026-12-11
 
 ### Fixed
