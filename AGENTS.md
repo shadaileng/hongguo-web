@@ -125,6 +125,7 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 5. 方案生命周期：📋 待执行 → 🚧 进行中 → 🏁 已完成（或 ⏳ 已归档）。
 6. 长期跟踪文档：`docs/references/02-原项目移植进度跟踪.md`；校验命令 `pnpm run check:port`。
 7. 修改功能后，同步更新 `docs/references/02-原项目移植进度跟踪.md` 与相关方案文档（含 `docs/README.md` 版本关联表）。
+8. 侧边栏校验命令：`python .codebuddy/skills/docs-manage/scripts/sync_sidebar.py`（docs-manage skill 自带脚本，无遗漏输出 `[ok]`；`--append` 仅用于自动追加后人工复核分组）。
 
 ### 6.3 安全与边界
 
