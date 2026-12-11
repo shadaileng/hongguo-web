@@ -7,6 +7,8 @@ import { useAuthStore } from './auth';
 
 export interface LibraryItem extends DramaSummary {
   addedAt: number;
+  /** Last episode the user opened for this series (1-based, 0 = unknown). */
+  lastEpisodeIndex?: number;
 }
 
 export interface UpdateInfo {
@@ -22,6 +24,9 @@ export interface LibraryState {
   updates: Record<string, UpdateInfo>;
   lastCheckAt: number;
   syncedAt: number;
+  /** Changes that could not be uploaded yet; survives reloads and retries. */
+  pendingChanges: LibrarySyncItem[];
+  syncError: string;
 }
 
 const STORAGE_KEY = 'hongguo.library.v1';
@@ -29,10 +34,29 @@ const DEVICE_ID = 'web-browser';
 const HISTORY_LIMIT = 30;
 const FAVORITE_LIMIT = 100;
 const UPDATE_LIMIT = 100;
+const PENDING_LIMIT = 400;
 const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 function emptyState(): LibraryState {
-  return { favorites: [], history: [], updates: {}, lastCheckAt: 0, syncedAt: 0 };
+  return {
+    favorites: [], history: [], updates: {}, lastCheckAt: 0, syncedAt: 0,
+    pendingChanges: [], syncError: '',
+  };
+}
+
+function syncItemOf(value: unknown): LibrarySyncItem | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  const kind = raw.kind === 'favorite' || raw.kind === 'history' ? raw.kind : null;
+  const seriesId = String(raw.seriesId ?? '').trim();
+  if (!kind || !seriesId || seriesId.length > 128) return null;
+  return {
+    kind,
+    seriesId,
+    payload: typeof raw.payload === 'string' ? raw.payload.slice(0, 4096) : '{}',
+    deletedAt: typeof raw.deletedAt === 'number' ? raw.deletedAt : null,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+  };
 }
 
 function itemOf(value: unknown): LibraryItem | null {
@@ -54,6 +78,9 @@ function itemOf(value: unknown): LibraryItem | null {
     heat: '',
     url: String(raw.url ?? ''),
     addedAt: Number(raw.addedAt) || 0,
+    ...(Number.isSafeInteger(Number(raw.lastEpisodeIndex)) && Number(raw.lastEpisodeIndex) > 0
+      ? { lastEpisodeIndex: Number(raw.lastEpisodeIndex) }
+      : {}),
   };
 }
 
@@ -65,6 +92,7 @@ function toCloudPayload(item: LibraryItem): string {
     episodeCount: item.episodeCount,
     source: item.tags[0] ?? '',
     addedAt: item.addedAt,
+    ...(item.lastEpisodeIndex && item.lastEpisodeIndex > 0 ? { lastEpisodeIndex: item.lastEpisodeIndex } : {}),
   });
 }
 
@@ -119,6 +147,11 @@ function load(): LibraryState {
       })(),
       lastCheckAt: Number(parsed.lastCheckAt) || 0,
       syncedAt: Number(parsed.syncedAt) || 0,
+      pendingChanges: (Array.isArray(parsed.pendingChanges) ? parsed.pendingChanges : [])
+        .map(syncItemOf)
+        .filter((item): item is LibrarySyncItem => item !== null)
+        .slice(-PENDING_LIMIT),
+      syncError: typeof parsed.syncError === 'string' ? parsed.syncError.slice(0, 160) : '',
     };
   } catch {
     return emptyState();
@@ -132,6 +165,8 @@ export interface LibraryInput {
   source?: SourceId;
   /** Total episode count advertised by the detail page (0 = unknown). */
   episodeCount?: number;
+  /** 1-based index of the episode the user just opened. */
+  lastEpisodeIndex?: number;
 }
 
 export const useLibraryStore = defineStore('library', {
@@ -148,22 +183,61 @@ export const useLibraryStore = defineStore('library', {
         /* storage may be unavailable */
       }
     },
-    async pushChange(kind: 'favorite' | 'history', item: LibraryItem, deleted = false): Promise<void> {
+    enqueueChange(change: LibrarySyncItem): void {
+      const key = `${change.kind}:${change.seriesId}`;
+      const rest = this.pendingChanges.filter((row) => `${row.kind}:${row.seriesId}` !== key);
+      this.pendingChanges = [...rest, change].slice(-PENDING_LIMIT);
+      this.persist();
+    },
+    removePending(change: LibrarySyncItem): void {
+      const key = `${change.kind}:${change.seriesId}`;
+      this.pendingChanges = this.pendingChanges.filter((row) => {
+        if (`${row.kind}:${row.seriesId}` !== key) return true;
+        return typeof row.updatedAt === 'number' &&
+          typeof change.updatedAt === 'number' &&
+          row.updatedAt > change.updatedAt;
+      });
+      this.persist();
+    },
+    async sendChanges(items: LibrarySyncItem[]): Promise<number | null> {
       const auth = useAuthStore(pinia);
-      if (!auth.isAuthenticated) return;
-      const payload: LibrarySyncItem = {
+      if (!auth.isAuthenticated || !items.length) return null;
+      try {
+        const result = await authApi.pushLibrary(DEVICE_ID, items, auth.csrfToken);
+        this.syncError = '';
+        return result.serverTime;
+      } catch (error) {
+        this.syncError = error instanceof Error ? error.message.slice(0, 160) : '同步失败';
+        return null;
+      }
+    },
+    async flushPending(): Promise<LibrarySyncItem[]> {
+      const items = [...this.pendingChanges];
+      if (!items.length) return [];
+      const serverTime = await this.sendChanges(items);
+      if (serverTime === null) return [];
+      for (const item of items) this.removePending(item);
+      this.syncedAt = serverTime;
+      this.persist();
+      return items;
+    },
+    async pushChange(kind: 'favorite' | 'history', item: LibraryItem, deleted = false): Promise<void> {
+      const change: LibrarySyncItem = {
         kind,
         seriesId: item.seriesId,
         payload: toCloudPayload(item),
         deletedAt: deleted ? Date.now() : null,
         updatedAt: Date.now(),
       };
-      try {
-        await authApi.pushLibrary(DEVICE_ID, [payload], auth.csrfToken);
-        this.syncedAt = Date.now();
-      } catch {
-        /* cloud writes are best-effort; local data stays authoritative offline */
+      // Queue before sending: a user who has not finished logging in, or a
+      // failed request, must not lose the change.
+      this.enqueueChange(change);
+      const serverTime = await this.sendChanges([change]);
+      if (serverTime !== null) {
+        this.removePending(change);
+        this.syncedAt = serverTime;
       }
+      this.persist();
     },
     async pushAll(): Promise<void> {
       const auth = useAuthStore(pinia);
@@ -173,17 +247,25 @@ export const useLibraryStore = defineStore('library', {
         ...this.history.map((item) => ({ kind: 'history' as const, seriesId: item.seriesId, payload: toCloudPayload(item) })),
       ];
       if (!items.length) return;
-      try {
-        const result = await authApi.pushLibrary(DEVICE_ID, items, auth.csrfToken);
-        this.syncedAt = result.serverTime;
-      } catch {
-        /* keep local data when cloud is unavailable */
+      for (const item of items) this.enqueueChange(item);
+      const serverTime = await this.sendChanges(items);
+      if (serverTime !== null) {
+        for (const item of items) this.removePending(item);
+        this.syncedAt = serverTime;
       }
+      this.persist();
     },
     async syncFromCloud(force = false): Promise<void> {
       const auth = useAuthStore(pinia);
       if (!auth.isAuthenticated) return;
+      // Upload queued changes (including tombstones) before pulling, otherwise
+      // a stale cloud row can resurrect an item the user just removed.
+      const flushed = await this.flushPending();
+      const flushedKeys = new Set(flushed.map((row) => `${row.kind}:${row.seriesId}`));
       const result = await authApi.pullLibrary(DEVICE_ID, force ? 0 : this.syncedAt);
+      const cloudKeys = new Set(
+        result.items.filter((row) => !row.deletedAt).map((row) => `${row.kind}:${row.seriesId}`),
+      );
       const favorites = [...this.favorites];
       const history = [...this.history];
       for (const row of result.items) {
@@ -202,8 +284,26 @@ export const useLibraryStore = defineStore('library', {
       this.history = history.slice(0, HISTORY_LIMIT);
       this.syncedAt = result.serverTime;
       this.persist();
-      if (force && !result.items.length && (this.favorites.length || this.history.length)) {
-        await this.pushAll();
+      if (force) {
+        // Earlier logic uploaded only when the cloud was completely empty, so
+        // local changes could never reach an account that already had items.
+        const missing: LibrarySyncItem[] = [
+          ...this.favorites
+            .filter((item) => !cloudKeys.has(`favorite:${item.seriesId}`) && !flushedKeys.has(`favorite:${item.seriesId}`))
+            .map((item) => ({ kind: 'favorite' as const, seriesId: item.seriesId, payload: toCloudPayload(item) })),
+          ...this.history
+            .filter((item) => !cloudKeys.has(`history:${item.seriesId}`) && !flushedKeys.has(`history:${item.seriesId}`))
+            .map((item) => ({ kind: 'history' as const, seriesId: item.seriesId, payload: toCloudPayload(item) })),
+        ];
+        if (missing.length) {
+          for (const item of missing) this.enqueueChange(item);
+          const serverTime = await this.sendChanges(missing);
+          if (serverTime !== null) {
+            for (const item of missing) this.removePending(item);
+            this.syncedAt = serverTime;
+            this.persist();
+          }
+        }
       }
     },
     toggleFavorite(input: LibraryInput): boolean {
@@ -314,12 +414,14 @@ export const useLibraryStore = defineStore('library', {
     clear(): void {
       const favorites = [...this.favorites];
       const history = [...this.history];
+      const tombstones = this.pendingChanges.filter((row) => Boolean(row.deletedAt));
       this.$state = emptyState();
+      this.pendingChanges = tombstones;
       this.persist();
       for (const item of favorites) void this.pushChange('favorite', item, true);
       for (const item of history) void this.pushChange('history', item, true);
     },
-    toItem(input: LibraryInput): DramaSummary {
+    toItem(input: LibraryInput): LibraryItem {
       return {
         seriesId: input.seriesId,
         title: input.title,
@@ -332,6 +434,10 @@ export const useLibraryStore = defineStore('library', {
         rank: null,
         heat: '',
         url: '',
+        addedAt: 0,
+        ...(input.lastEpisodeIndex && input.lastEpisodeIndex > 0
+          ? { lastEpisodeIndex: input.lastEpisodeIndex }
+          : {}),
       };
     },
   },

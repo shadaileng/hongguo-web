@@ -66,12 +66,20 @@ test('register, library sync, TOTP login and admin routes', async () => {
       headers: writeHeaders,
       body: JSON.stringify({
         deviceId: 'test',
-        items: [{
-          kind: 'favorite',
-          seriesId: '1234567890123456789',
-          payload: JSON.stringify({ title: '测试剧' }),
-          updatedAt: Date.now(),
-        }],
+        items: [
+          {
+            kind: 'favorite',
+            seriesId: '1234567890123456789',
+            payload: JSON.stringify({ title: '测试剧' }),
+            updatedAt: Date.now(),
+          },
+          {
+            kind: 'history',
+            seriesId: 'dramabox:12345',
+            payload: JSON.stringify({ title: '外部剧' }),
+            updatedAt: Date.now(),
+          },
+        ],
       }),
     });
     assert.equal(pushed.status, 200);
@@ -79,9 +87,20 @@ test('register, library sync, TOTP login and admin routes', async () => {
     const pulled = await (await fetch(`${base}/api/me/library`, { headers: { cookie } })).json() as {
       items: Array<{ seriesId: string; payload: string }>;
     };
-    assert.equal(pulled.items.length, 1);
-    assert.equal(pulled.items[0].seriesId, '1234567890123456789');
-    assert.equal(JSON.parse(pulled.items[0].payload).title, '测试剧');
+    assert.equal(pulled.items.length, 2);
+    assert.ok(pulled.items.some((item) => item.seriesId === '1234567890123456789'));
+    assert.ok(pulled.items.some((item) => item.seriesId === 'dramabox:12345'), '外部源复合 ID 必须可同步');
+    assert.equal(JSON.parse(pulled.items.find((item) => item.seriesId === '1234567890123456789')!.payload).title, '测试剧');
+
+    const rejected = await fetch(`${base}/api/me/library`, {
+      method: 'POST',
+      headers: writeHeaders,
+      body: JSON.stringify({
+        deviceId: 'test',
+        items: [{ kind: 'favorite', seriesId: '../secret', payload: '{}' }],
+      }),
+    });
+    assert.equal(rejected.status, 400, '放宽 ID 后仍须拒绝路径字符');
 
     const users = await (await fetch(`${base}/api/admin/users`, { headers: { cookie } })).json() as {
       items: unknown[];

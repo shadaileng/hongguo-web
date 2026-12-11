@@ -640,6 +640,7 @@ export const playPage: PageSchema = {
         quality: '$settings.quality',
         title: '$data.detail.title',
         cover: '$data.detail.cover',
+        episodeIndex: '$data.episode.index',
       },
     },
   ],

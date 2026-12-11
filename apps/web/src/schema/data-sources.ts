@@ -41,6 +41,7 @@ function timelineItem(row: LibrarySyncItem, kind: 'favorite' | 'history'): Recor
     cover: String(payload.cover ?? ''),
     source: String(payload.source ?? ''),
     addedAt: number(payload.addedAt, row.updatedAt ?? Date.now()),
+    lastEpisodeIndex: number(payload.lastEpisodeIndex, 0),
     kind,
   };
 }
@@ -198,11 +199,15 @@ export const dataSources: DataSourceRegistry = {
       let title = text(params.title);
       let cover = text(params.cover);
       let episodeCount = number(params.episodeCount, 0);
+      let lastEpisodeIndex = number(params.episodeIndex, 0);
       try {
         const detail = await useDetailStore(pinia).load(seriesId, source);
         title = title || detail.title;
         cover = cover || detail.cover;
         episodeCount = episodeCount || detail.announcedTotal || detail.total || 0;
+        // The detail list is authoritative for the 1-based episode number;
+        // the schema param is only a fallback when detail is unavailable.
+        lastEpisodeIndex = episodeAt(detail, vid).index || lastEpisodeIndex;
       } catch {
         /* keep the caller-provided values; history is best-effort */
       }
@@ -212,6 +217,7 @@ export const dataSources: DataSourceRegistry = {
         cover,
         source,
         episodeCount,
+        lastEpisodeIndex,
       });
     }
     return { ...result, stale };

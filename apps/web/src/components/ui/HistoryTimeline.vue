@@ -15,6 +15,8 @@ export interface TimelineItem {
   durationMs?: number;
   /** Optional watched seconds on this entry. */
   watchedMs?: number;
+  /** 1-based index of the last episode opened (history cards only). */
+  lastEpisodeIndex?: number;
 }
 
 type Bucket = 'today' | 'yesterday' | 'earlier';
@@ -197,6 +199,13 @@ function markFailed(seriesId: string): void {
               {{ (item.title || '剧').slice(0, 1) }}
             </div>
 
+            <!-- 最后播放集数：左上角，避开右上角移除按钮与底部标签 -->
+            <span
+              v-if="item.lastEpisodeIndex && item.lastEpisodeIndex > 0"
+              class="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-slate-100 backdrop-blur"
+            >
+              看到第 {{ item.lastEpisodeIndex }} 集
+            </span>
             <!-- 时间标签：底部左侧，类似 heat 角标位置 -->
             <span
               v-if="timeLabel(item.addedAt)"

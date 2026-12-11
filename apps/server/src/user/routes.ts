@@ -66,7 +66,9 @@ function kindOf(value: unknown): LibraryKind {
 
 function seriesIdOf(value: unknown): string {
   const seriesId = String(value ?? '').trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(seriesId)) throw new AuthError('剧集 ID 无效', 400, 'input');
+  // External sources use composite ids such as `dramabox:123` or
+  // `reelshort:<token>:<slug>`; a colon is part of the id, not a path separator.
+  if (!/^[A-Za-z0-9_:-]{1,128}$/.test(seriesId)) throw new AuthError('剧集 ID 无效', 400, 'input');
   return seriesId;
 }
 

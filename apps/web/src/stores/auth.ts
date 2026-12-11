@@ -30,7 +30,12 @@ function emptyForm(): AuthFormState {
 }
 
 async function syncCloudLibrary(): Promise<void> {
-  await useLibraryStore(pinia).syncFromCloud(true);
+  try {
+    await useLibraryStore(pinia).syncFromCloud(true);
+  } catch {
+    // Cloud sync is best-effort: a failed pull must not turn an already
+    // authenticated user back into a guest. Queued changes retry on next sync.
+  }
 }
 
 export const useAuthStore = defineStore('auth', {
