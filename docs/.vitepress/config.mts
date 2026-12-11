@@ -5,6 +5,8 @@ export default defineConfig({
   title: '红果短剧 Web',
   description: 'Vue 3 + Pinia + Tailwind 的数据驱动红果短剧 Web 客户端文档',
   cleanUrls: true,
+  // docs/reference/ 是 gitignored 的参考代码副本，不是文档站内容。
+  srcExclude: ['reference/**/*.md'],
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
@@ -41,6 +43,7 @@ export default defineConfig({
             { text: '21：用户模块与多端同步方案', link: '/plans/21-用户模块与多端同步方案' },
             { text: '22：数据库迁移管理方案', link: '/plans/22-数据库迁移管理方案' },
             { text: '23：上游全链路故障播放降级方案', link: '/plans/23-上游全链路故障播放降级方案' },
+            { text: '24：ModelScope 创空间部署方案', link: '/plans/24-ModelScope创空间部署方案' },
           ],
         },
       ],

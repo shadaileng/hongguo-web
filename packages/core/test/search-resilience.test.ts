@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { HttpClient, HttpRequestInit, HttpResponse } from '../src/ports.js';
 import { HongguoError } from '../src/errors.js';
+import { createFetchHttpClient } from '../src/http/fetch-client.js';
 import { HongguoService } from '../src/service.js';
 
 const UPSTREAM_502 = {
@@ -160,4 +161,27 @@ test('an external 403 names the source and tells the user to switch back', async
     },
   );
   assert.equal(calls.length, 1);
+});
+
+test('an HTML challenge page is classified by status instead of JSON format', async () => {
+  const fetchImpl = (async (url: string | URL | Request) => {
+    void url;
+    return new Response('<html>challenge</html>', {
+      status: 302,
+      headers: { 'content-type': 'text/html' },
+    });
+  }) as unknown as typeof fetch;
+  const http = createFetchHttpClient({ fetchImpl, defaultRedirect: 'manual' });
+  const api = new HongguoService({ http });
+
+  await assert.rejects(
+    () => api.search('红果', { forceRefresh: true }),
+    (error: unknown) => {
+      assert.ok(error instanceof HongguoError);
+      assert.equal(error.kind, 'upstream');
+      assert.equal(error.status, 302);
+      assert.notEqual(error.message, '响应不是合法 JSON');
+      return true;
+    },
+  );
 });

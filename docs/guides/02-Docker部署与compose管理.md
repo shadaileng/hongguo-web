@@ -5,15 +5,17 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.3.1 |
+> | 文档版本 | v1.4.1 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-02 |
-> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速 |
+> | 最后更新 | 2026-12-11 |
+> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速、ModelScope 创空间部署 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.4.1 | §11.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
+> | 2026-12-11 | v1.4.0 | 新增 ModelScope 创空间部署章节：7860 端口、Secrets、`/mnt/workspace`、发布脚本与离线自检（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
 > | 2026-12-02 | v1.1.0 | 新增：构建时通过 `APT_MIRROR`（apt 源）和 `PIP_MIRROR`（pip 源）开关打开国内加速节点 |
 > | 2026-12-07 | v1.3.1 | `/data/user.sqlite` 增加 `schema_migrations` 版本表说明，升级时勿单独删除该表（[22 号方案](../plans/22-数据库迁移管理方案.md)） |
@@ -250,3 +252,69 @@ node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1
 | Dockerfile / compose 语法自检 | ✅ 人工复核（多阶段、非 root、健康检查、卷与日志轮转） |
 | `docker compose config` / 实际构建运行 | ⚠️ 当前开发环境未安装 Docker，未在本地实跑；首次部署时请执行 `docker compose up -d --build` 并用 `docker compose ps` 确认 `(healthy)` |
 | apt/pip 国内源加速 | ⚠️ 架构与文档已完成；未实际构建测试（Docker 未安装，需首次部署时验证） |
+
+## 11. ModelScope 创空间部署
+
+> 代码与配置已就绪，线上首次部署与验收待执行。完整设计见 [24 号方案](../plans/24-ModelScope创空间部署方案.md)。
+
+### 11.1 产物与入口
+
+| 文件 | 作用 |
+|------|------|
+| `modelscope/Dockerfile` | 基于根目录 `Dockerfile`，固定 `PORT=7860`、数据路径 `/mnt/workspace`、默认开启 apt/pip 国内源，仍以非 root 运行 |
+| `modelscope/ms_deploy.json` | Docker 创空间配置：`sdk_type=docker`、`platform/2v-cpu-16g-mem`、`port=7860` |
+| `scripts/deploy-modelscope.mjs` | 预检/创建空间、设置 Secrets、临时目录打包、基于远端 `master` 正向推送、可选部署触发与健康轮询 |
+| `.github/workflows/deploy-server-modelscope.yml` | GitHub `main` 分支相关路径 push 或手动触发发布 |
+| `.env.modelscope.example` | 配置模板；真实 `.env.modelscope` 保持 gitignore |
+
+### 11.2 本地发布
+
+```bash
+cp .env.modelscope.example .env.modelscope
+# 填入 MODEL_SCOPE_TOKEN / MODEL_SCOPE_USERNAME / AUTH_SECRET
+pnpm run deploy:modelscope -- --dry-run   # 只校验配置与文件，不调用 API、不推送
+pnpm run deploy:modelscope                # 正式发布
+# 需要等待构建时：WAIT_FOR_HEALTH=1 pnpm run deploy:modelscope
+```
+
+脚本配置优先级为「环境变量 > 仓库根目录 `.env.modelscope` > 默认值」。必填项为 `MODEL_SCOPE_TOKEN`、`MODEL_SCOPE_USERNAME`、`AUTH_SECRET`；创空间名默认 `hongguo-drama-web`，可见性默认公开（`MODEL_SCOPE_VISIBILITY=false`）以避免 `.ms.show` 网关拦截。
+
+### 11.3 端口与持久化映射
+
+| 项 | 本地 Compose | 魔搭创空间 |
+|----|-------------|-----------|
+| 监听端口 | `8787` | `7860`（平台固定） |
+| 数据目录 | `/data`（`hongguo-data` 卷） | `/mnt/workspace`（重启持久，转移/重命名会丢） |
+| 缓存库 | `/data/cache.sqlite` | `/mnt/workspace/cache.sqlite` |
+| 用户库 | `/data/user.sqlite` | `/mnt/workspace/user.sqlite` |
+| SDK 材料 | `/data/python-decoder` | `/mnt/workspace/python-decoder` |
+
+脚本不会把 `.so` / config 材料写入创空间仓库或镜像；可设置 `HONGGUO_SDK_ASSETS_DIR` 让脚本仅做 SHA256 预检，再按 [§5.1](#51-预置-sdk-材料推荐) 的方式把材料放进持久目录。缺失时播放自动降级为公开/V5 片源。
+
+### 11.4 Secrets 与访问
+
+Docker 类型创空间不读取 `ms_deploy.json` 的 `environment_variables`，脚本通过 `POST /openapi/v1/studios/{owner}/{studio}/secrets` 注入：
+
+- 必填：`AUTH_SECRET`（TOTP 密钥加密主密钥）。
+- 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`。
+
+生成 `AUTH_SECRET`（256 位随机值）：
+
+```bash
+openssl rand -hex 32
+# 无 openssl 时：
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+输出只写入 `.env.modelscope` 或 GitHub Secrets，不要提交；丢失后已绑定的 TOTP 密钥无法解密。
+
+创空间地址：`https://{owner}-{studio}.ms.show`。Web 与 BFF 同源，不需要 `ALLOWED_ORIGINS`；首次注册的管理员应及时保管密码/TOTP。发布后需实测 `Set-Cookie` 是否带 `Secure`、`x-csrf-token` 是否被网关透传。
+
+### 11.5 发布行为与排障
+
+- 远端以 `master` 为基底，只做正向 push，**不使用 force push**；内容无变化时跳过新提交，脚本可重复执行。
+- 含 token 的 git remote URL 与 Secrets value 不进入日志；git 错误输出会脱敏后再打印。
+- 默认不在 CI 等待构建；本地 `WAIT_FOR_HEALTH=1` 时轮询 `/api/health`，最长约 7 分钟。
+- 若 `/api/health` 超时，先看创空间 build/run 日志：常见原因是端口不是 7860、Secrets 未设置、免费配额耗尽或 `/mnt/workspace` 不可写。
+- 若注册/登录后私有写接口返回 403，检查网关是否吞掉 `x-csrf-token`；必要时按参考项目方案加一层自有反代。
+- 回滚用 revert 后重新发布，不回滚数据文件；部署失败时本地/自有服务器仍可用 `docker compose up -d --build`（8787）。

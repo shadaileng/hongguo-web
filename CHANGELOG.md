@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.2] - 2026-12-11
+
+### Fixed
+
+- 修复 Docker 部署下点击「相关视频」提示「联网查找未完成：响应不是合法 JSON」：官网搜索失败时降级签名 App 搜索，非 2xx HTML 响应按 HTTP 状态码分类并保留重试，官方季列表可用时不再误报错误 Toast。
+- 全仓测试增至 166/166（core 63 + schema 16 + signing 69 + server 4 + web 14）。
+
+## [0.25.1] - 2026-12-11
+
+### Fixed
+
+- 修复 `pnpm run docs:build` 被 gitignored 的 `docs/reference/` 参考代码副本阻断：VitePress 配置新增 `srcExclude: ['reference/**/*.md']`，只编译项目自身文档。
+
+## [0.25.0] - 2026-12-11
+
+### Added
+
+- 新增 ModelScope 创空间部署产物：`modelscope/Dockerfile`（7860 端口、`/mnt/workspace` 持久化、国内源加速）、`modelscope/ms_deploy.json`、`scripts/deploy-modelscope.mjs`、`.env.modelscope.example` 与 GitHub Actions 工作流。
+- `deploy-modelscope.mjs` 支持 `--dry-run` 离线自检、创空间预检/创建、Secrets API 写入、临时目录打包、基于远端 `master` 的正向 push、可选健康轮询；全程对 token、密钥与 URL 脱敏。
+- 新增 `pnpm run deploy:modelscope` 命令；`docs/guides/02` 增补魔搭部署章节，24 号方案进入 🚧 进行中（代码就绪，线上验证待执行）。
+
 ## [0.24.1] - 2026-12-08
 
 ### Added
