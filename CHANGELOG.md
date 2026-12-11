@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.3] - 2026-12-11
+
+### Fixed
+
+- 修复首次创建魔搭创空间后 `git push` 被 `fetch first` 拒绝：脚本改为先创建/复用创空间，再拉取远端 `master` 作为基底；新建空间后重试 `git fetch`，推送遇到非快进时自动 `fetch + rebase` 后正向重推一次（不 force push）。
+- 日志补充脱敏后的 git stderr，便于定位推送/变基失败阶段。
+
 ## [0.25.2] - 2026-12-11
 
 ### Fixed

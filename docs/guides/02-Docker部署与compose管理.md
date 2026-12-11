@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.4.1 |
+> | 文档版本 | v1.4.2 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速、ModelScope 创空间部署 |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.4.2 | §11.5 补充首次创建空间后 `git push` 非快进拒绝的原因与自动恢复行为（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-11 | v1.4.1 | §11.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-11 | v1.4.0 | 新增 ModelScope 创空间部署章节：7860 端口、Secrets、`/mnt/workspace`、发布脚本与离线自检（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-02 | v1.0.0 | 初版：多阶段 Dockerfile、compose 编排、`/data` 持久化与排障 |
@@ -313,6 +314,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ### 11.5 发布行为与排障
 
 - 远端以 `master` 为基底，只做正向 push，**不使用 force push**；内容无变化时跳过新提交，脚本可重复执行。
+- 首次创建空间时，脚本先通过 API 创建/复用创空间，再拉远端 `master`；新建空间会重试 `fetch` 等待 Git 仓库就绪。若 `push` 返回 `fetch first` / `non-fast-forward`，脚本会自动 `fetch + rebase` 后正向重推一次。
 - 含 token 的 git remote URL 与 Secrets value 不进入日志；git 错误输出会脱敏后再打印。
 - 默认不在 CI 等待构建；本地 `WAIT_FOR_HEALTH=1` 时轮询 `/api/health`，最长约 7 分钟。
 - 若 `/api/health` 超时，先看创空间 build/run 日志：常见原因是端口不是 7860、Secrets 未设置、免费配额耗尽或 `/mnt/workspace` 不可写。

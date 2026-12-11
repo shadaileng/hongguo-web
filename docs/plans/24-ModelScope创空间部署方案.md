@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 24 |
-> | 文档版本 | v1.1.2 |
+> | 文档版本 | v1.1.3 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 参考 TennisDiary，把本项目单镜像 Web+BFF 部署到魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`） |
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.1.3 | §3.5 调整首次发布顺序：先创建/复用创空间再拉远端 `master`；补充 fetch 重试与 push 非快进后的 rebase 重推 |
 > | 2026-12-11 | v1.1.2 | §3.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令 |
 > | 2026-12-11 | v1.1.1 | 回填文档站构建验收：VitePress 排除 gitignored 的 `docs/reference/` 参考代码副本，`pnpm run docs:build` 通过 |
 > | 2026-12-11 | v1.1.0 | 实施交付物已落地：专用 Dockerfile / `ms_deploy.json` / 部署脚本 / CI / 配置模板；离线自检通过，线上部署与验收待执行 |
@@ -146,8 +147,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 1. 配置优先级：环境变量 > 仓库根目录 `.env.modelscope` > 默认值；模板 `.env.modelscope.example` 需加入 `.gitignore` 例外，真实文件保持忽略。
 2. 校验必填项与占位符，拒绝 `modelscope_xxx` 一类未修改的值。
-3. `GET /openapi/v1/studios/{owner}/{studio}` 预检；不存在则 `POST /openapi/v1/studios` 创建（`sdk_type: docker`，可见性默认公开）。
-4. 创建临时目录，`git init` → `fetch origin master` → 以 `FETCH_HEAD` 建 `master` 基底 → 复制部署文件 → 提交 → `push origin master`。含 token 的 remote URL 不得出现在任何输出；git 错误输出需过滤 token。
+3. 先调用 `GET /openapi/v1/studios/{owner}/{studio}` 预检；不存在则 `POST /openapi/v1/studios` 创建（`sdk_type: docker`，可见性默认公开），并记住「本次新建」标记。
+4. 再创建临时目录，`git init` → `fetch origin master` → 以 `FETCH_HEAD` 建 `master` 基底 → 复制部署文件 → 提交 → `push origin master`。新建空间会重试 `fetch` 等待 Git 仓库就绪；若 `push` 仍返回 `fetch first` / `non-fast-forward`，自动 `fetch + rebase` 后正向重推一次。含 token 的 remote URL 不得出现在任何输出；git 错误输出需过滤 token。
 5. 通过 Secrets API 写入 `AUTH_SECRET` 及可选覆盖项；仅输出 key 名。
 6. 推送成功后可选 `POST /deploy`；默认不在 CI 等待构建，`WAIT_FOR_HEALTH=1` 时轮询 `https://{owner}-{studio}.ms.show/api/health`（约 7 分钟上限）。
 7. 重复执行应幂等：无文件变化时视为成功跳过提交；不强推、不重写远端历史。
