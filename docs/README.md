@@ -34,7 +34,8 @@ docs/
 │   ├── 20-历史与收藏统一时间轴方案.md
 │   ├── 21-用户模块与多端同步方案.md
 │   ├── 22-数据库迁移管理方案.md
-│   └── 23-上游全链路故障播放降级方案.md
+│   ├── 23-上游全链路故障播放降级方案.md
+│   └── 24-ModelScope创空间部署方案.md
 ├── architecture/                     # 架构类（持续维护）
 │   ├── 01-总体架构与模块划分.md
 │   └── 02-完整搭建实施指南.md
@@ -78,6 +79,7 @@ docs/
 | 用户模块与多端同步方案 | v1.0.7 | 方案 | [plans/21](./plans/21-用户模块与多端同步方案.md) | 注册页、回车提交、加载反馈、账号密码 / TOTP 登录、服务端收藏/历史同步、管理员后台与用户删除 | 🏁 已完成 |
 | 数据库迁移管理方案 | v1.0.2 | 方案 | [plans/22](./plans/22-数据库迁移管理方案.md) | `USER_DB` 基于 Umzug 的版本化迁移、状态查询与管理员手动执行 | 🏁 已完成 |
 | 上游全链路故障播放降级方案 | v1.0.1 | 方案 | [plans/23](./plans/23-上游全链路故障播放降级方案.md) | 取源全失败保住旧播放源、集数降级不覆盖完整列表、BFF stale-if-error | 🏁 已完成 |
+| ModelScope 创空间部署方案 | v1.0.0 | 方案 | [plans/24](./plans/24-ModelScope创空间部署方案.md) | 参考 TennisDiary：单镜像 Web+BFF 上魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`），含网关与 SDK 材料风险 | 📋 待执行 |
 | 总体架构与模块划分 | v1.6.4 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`、注册/用户模块与 Umzug 迁移调度）、端口适配器、Schema 运行时与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.1.5 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建项目的分阶段步骤、配置原文、注册页/SCHEMA 1.6.0、用户删除与 Umzug 异步迁移 | 🚧 进行中 |
 | 本地开发与运行 | v1.4.51 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、用户模块环境变量、播放链路日志、`check:chain` 诊断、分集补全与 SDK 材料排障、媒体代理与前端 Toast 排障 | 🚧 进行中 |
@@ -85,7 +87,7 @@ docs/
 | SDK 材料来源与预置 | v1.1.1 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验、部署预置与 APK 解析交叉引用 | 🚧 进行中 |
 | 功能说明书 | v1.2.5 | 手册 | [guides/04](./guides/04-功能说明书.md) | 12 个页面功能、注册/登录回车提交与加载反馈、账号/后台管理与用户删除、数据库迁移、收藏/历史同步与播放链路 | 🚧 进行中 |
 | 核心包 API 参考 | v1.0.24 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`（含注册/用户删除/迁移动作）、BFF REST（用户/同步/管理员/迁移接口）与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.13.7 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、注册/用户模块/管理员删除/Umzug 迁移管理与播放链路可追踪性 | 🚧 持续维护 |
+| 原项目移植进度跟踪 | v1.14.0 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、注册/用户模块/管理员删除/Umzug 迁移管理、播放链路可追踪性与 ModelScope 部署规划 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 | 红果 APK 功能说明书（静态解析） | v1.2.3 | 参考 | [references/05](./references/05-红果APK功能说明书.md) | craft-anything-cli 静态解析 + `book_pack_fields` / `getPlan` 两个接口的直调确认与字段说明 | 🚧 进行中 |
@@ -416,6 +418,13 @@ docs/
 | 23 上游全链路故障播放降级方案 | 7. `test` / `typecheck` / `build` / `docs:build` 验证 | 🏁 |
 | 23 上游全链路故障播放降级方案 | 8. README / 侧边栏 / 跟踪表同步 | 🏁 |
 | 23 上游全链路故障播放降级方案 | 9. 故障注入脚本 + `playOptionsFetcher` 注入点（`check:degradation` 3/3） | 🏁 |
+| 24 ModelScope 创空间部署方案 | 1. 新增 `modelscope/Dockerfile` 与 `ms_deploy.json`，验证 7860 启动 | 📋 |
+| 24 ModelScope 创空间部署方案 | 2. 新增 `deploy-modelscope.mjs`、配置模板与脱敏校验 | 📋 |
+| 24 ModelScope 创空间部署方案 | 3. 新增 GitHub Actions 与 `pnpm deploy:modelscope` | 📋 |
+| 24 ModelScope 创空间部署方案 | 4. 首次部署创空间并收紧公开注册 | 📋 |
+| 24 ModelScope 创空间部署方案 | 5. 预置 SDK 材料并确认降级边界 | 📋 |
+| 24 ModelScope 创空间部署方案 | 6. 实测健康、页面、播放、登录/CSRF、持久化与日志脱敏 | 📋 |
+| 24 ModelScope 创空间部署方案 | 7. 更新指南、README、侧边栏与移植跟踪表 | 📋 |
 
 ## 约定
 
