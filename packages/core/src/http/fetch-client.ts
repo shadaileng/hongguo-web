@@ -59,6 +59,12 @@ async function readBody<T>(response: Response, init: HttpRequestInit): Promise<T
     try {
       return JSON.parse(text) as T;
     } catch (error) {
+      if (response.status < 200 || response.status >= 300) {
+        // An HTML error/challenge page must be classified by its HTTP status,
+        // not as an unrecoverable shape change: the caller can then produce a
+        // status-specific message and retry transient 429/5xx responses.
+        return null as T;
+      }
       throw new HongguoError('响应不是合法 JSON', 'format', { cause: error, fallback: true });
     }
   }

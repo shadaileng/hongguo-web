@@ -1,7 +1,11 @@
 import {
+  filterSequels,
   findAppVid,
   HongguoError,
   isRetryableError,
+  parseSeasonTitle,
+  rankUniqueSeries,
+  toSeriesCandidate,
   type EpisodeListPort,
   type HongguoApi,
   type PlayQuery,
@@ -204,7 +208,38 @@ export function createSignedPlaybackBridge(
           ? (keyword, query) => base.searchSeries!(keyword, query)
           : undefined,
         findSequels: base.findSequels
-          ? (series, options) => base.findSequels!(series, options)
+          ? async (series, options) => {
+              const primary = await base.findSequels!(series, options);
+              // Official search is unreachable from some networks (datacenter
+              // WAF pages, non-followed redirects). Fall back to the same
+              // signed App search that `search` already uses, so 相关视频
+              // keeps working instead of surfacing a raw format error.
+              const requestedSource = options?.query?.source;
+              if (primary.candidates.length || (requestedSource && requestedSource !== 'hongguo')) {
+                return primary;
+              }
+              try {
+                const parsed = parseSeasonTitle(series.title);
+                if (!parsed.base || parsed.invalid) return primary;
+                const keyword = parsed.base;
+                const fallback = await searchClient.search(keyword, 1);
+                const candidates = rankUniqueSeries(
+                  [...primary.candidates, ...fallback.items.map(toSeriesCandidate)],
+                  keyword,
+                );
+                if (!candidates.length) return primary;
+                return {
+                  success: true,
+                  keyword,
+                  results: filterSequels(series, candidates, parsed.season),
+                  candidates,
+                  partial: true,
+                };
+              } catch (error) {
+                warn(`相关视频 App 搜索降级失败: ${safeErrorCode(error)}`);
+                return primary;
+              }
+            }
           : undefined,
         async fetchSeriesFields(query: SeriesFieldsQuery): Promise<SeriesFieldsResult> {
           const ids = [query.seriesId, ...(query.candidateIds ?? [])]

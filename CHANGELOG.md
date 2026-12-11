@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.2] - 2026-12-11
+
+### Fixed
+
+- 修复 Docker 部署下点击「相关视频」提示「联网查找未完成：响应不是合法 JSON」：官网搜索失败时降级签名 App 搜索，非 2xx HTML 响应按 HTTP 状态码分类并保留重试，官方季列表可用时不再误报错误 Toast。
+- 全仓测试增至 166/166（core 63 + schema 16 + signing 69 + server 4 + web 14）。
+
 ## [0.25.1] - 2026-12-11
 
 ### Fixed

@@ -36,7 +36,10 @@ export const useSequelStore = defineStore('sequels', {
           { seriesId: this.seriesId, title: String(title ?? '') },
           { query: { source } },
         );
-        if (!this.result.success) this.error = this.result.error ?? '未找到续作';
+        // The official plan already provides related seasons; a failing search
+        // is then only an enrichment failure and must not look like a hard error.
+        const hasPlan = Boolean(this.plan?.success && this.plan.items.length);
+        if (!this.result.success && !hasPlan) this.error = this.result.error ?? '未找到续作';
         if (this.result.candidates.length) {
           try {
             this.fields = api.fetchSeriesFields
