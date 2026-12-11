@@ -8,7 +8,7 @@
 - 目标：用 Schema 驱动的 Vue 3 Web 应用 + Node BFF，复刻「搜索 → 详情 → 选集 → 播放」主链路。
 - 不移植 Electron/桌面端周边（下载、FFmpeg、弹幕、自动更新、安装包）。
 - 本项目自建用户模块，支持账号密码 / TOTP 二选一登录；不接入上游账号，不使用付费绕过或 DRM 绕过能力；只访问官方公开接口与匿名设备身份。
-- 当前版本 `0.24.1`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
+- 当前版本 `0.25.0`；Schema 文档版本 `SCHEMA_VERSION = '1.6.0'`。
 
 ## 2. 技术栈与目录
 
@@ -21,6 +21,7 @@ apps/server         @hongguo/server       Express BFF（/api/*，缓存 / 限流
 apps/web            @hongguo/web          Vue 3 + Vite + Pinia + Tailwind 前端
 services/python-decoder                   Python SDK 解码 sidecar（stdio JSON 行，不监听端口）
 scripts                                   启动/停止/检查/验收脚本（.mjs）
+modelscope                                 魔搭创空间专用 Dockerfile / ms_deploy.json
 docs                                       VitePress 文档（docs-manage 规范管理）
 Dockerfile / docker-compose.yml           单镜像部署与 compose 编排（见 docs/guides/02）
 ```
@@ -49,9 +50,11 @@ pnpm run docs:dev / docs:build / docs:preview
 pnpm run docker:up    # docker compose up -d --build
 pnpm run docker:down  # 停止并删除容器，保留 hongguo-data 卷
 pnpm run docker:logs
+pnpm run deploy:modelscope           # 推送到魔搭创空间（需 MODEL_SCOPE_* / AUTH_SECRET）
+pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不推送
 ```
 
-- 端口：BFF `8787`，Web `5173`。Python sidecar 不监听端口。
+- 端口：BFF `8787`，Web `5173`；魔搭创空间固定 `7860`。Python sidecar 不监听端口。
 - `pnpm test` 依赖各包的 `dist`（signing 测试从 `@hongguo/core/dist` 导入）；**新 clone 或未构建时先 `pnpm run build:packages`**，否则会报 `ERR_MODULE_NOT_FOUND`。
 
 ## 4. 架构边界
@@ -102,6 +105,7 @@ pnpm run docker:logs
   - `PYTHON_BIN` = 未设则 `python`；`PYTHON_DECODER_CACHE_DIR` 见 4.4
 - Web：`VITE_API_BASE` 默认空字符串（相对路径 / 同源）；设置页 `apiBase` 可覆盖。
 - Docker：额外有 `HOST_PORT`、`IMAGE_TAG`、`TZ`、`APT_MIRROR`、`PIP_MIRROR`；数据落在 `hongguo-data` 卷（`/data/cache.sqlite`、`/data/python-decoder`）。
+- ModelScope：创空间固定 `7860`，数据落 `/mnt/workspace`（`cache.sqlite`、`user.sqlite`、`python-decoder`）；`AUTH_SECRET` 等敏感项经 Secrets API 注入，配置模板见 `.env.modelscope.example`（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）。
 
 ## 6. 硬性规则（必须遵守）
 
@@ -162,15 +166,16 @@ pnpm run docker:logs
 | Python 环境异常 | `pnpm run check:decoder`；`services/python-decoder/.venv` |
 | 服务残留 | `pnpm run stop:dry` → `pnpm stop` |
 | Docker 部署异常 | `pnpm run docker:logs`；`docs/guides/02-Docker部署与compose管理.md` |
+| 魔搭部署异常 | `pnpm run deploy:modelscope -- --dry-run`；创空间 build/run 日志；`docs/guides/02` §11 |
 | 文档构建失败 | `docs/.vitepress/config.mts` 链接与文件是否一致 |
 | 移植进度问题 | `pnpm run check:port` + `docs/references/02-原项目移植进度跟踪.md` |
 
 更多排障见 `docs/guides/01-本地开发与运行.md`。
 
-## 9. 当前状态快照（2026-12-08）
+## 9. 当前状态快照（2026-12-11）
 
-- 版本 `0.24.1`，Schema `1.6.0`，文档版本关联 v1.97.0。
+- 版本 `0.25.0`，Schema `1.6.0`，文档版本关联 v1.98.0。
 - 测试 **165/165**（core 62 + schema 16 + signing 69 + server 4 + web 14，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
-- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测。
-- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认。
+- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测、ModelScope 创空间部署产物（7860 / Secrets / `/mnt/workspace`）。
+- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认、ModelScope 线上部署与验收待执行（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）。

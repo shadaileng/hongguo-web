@@ -1,6 +1,6 @@
 {
   "name": "hongguo-web",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
@@ -30,6 +30,7 @@
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f --tail=100",
+    "deploy:modelscope": "node scripts/deploy-modelscope.mjs",
     "verify:e2e": "node scripts/verify-e2e.mjs",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",

@@ -19,6 +19,7 @@ apps/server         @hongguo/server    Express BFF（缓存 / 限流 / SSRF 防�
 apps/web            @hongguo/web       Vue 3 应用（SchemaRenderer + 组件库）
 services/python-decoder                 Python SDK 解码 sidecar（stdio JSON 行，不监听端口）
 scripts                                 启动 / 停止 / 检查 / 验收脚本
+modelscope                               魔搭创空间专用 Dockerfile / ms_deploy.json
 docs                                     VitePress 文档（方案 / 架构 / 指南 / 参考）
 ```
 
@@ -54,6 +55,19 @@ docker compose up -d --build
 
 打开 <http://localhost:8787/>。单镜像内 BFF 托管前端静态资源与 `/api/*`，只暴露 `8787`；SQLite 缓存与设备材料持久化在 `hongguo-data` 卷。端口、镜像标签与解码开关见 `.env.example`，完整说明见 [Docker 部署与 Compose 管理](./docs/guides/02-Docker部署与compose管理.md)。
 
+### ModelScope 创空间部署
+
+参考 [24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)，可将同一单镜像发布到魔搭 Docker 创空间：固定监听 `7860`，Web 与 `/api/*` 同源，状态落在 `/mnt/workspace`（`cache.sqlite`、`user.sqlite`、`python-decoder`）。
+
+```bash
+cp .env.modelscope.example .env.modelscope
+# 填入 MODEL_SCOPE_TOKEN / MODEL_SCOPE_USERNAME / AUTH_SECRET 等
+pnpm run deploy:modelscope -- --dry-run   # 离线自检，不调用 API、不推送
+pnpm run deploy:modelscope                # 创建/复用创空间、设置 Secrets、推送 master
+```
+
+发布由 `scripts/deploy-modelscope.mjs` 完成，敏感值只经魔搭 Secrets API 注入且日志全程脱敏；GitHub Actions 也会在 `main` 分支相关路径变化时自动发布。线上部署与验收待执行，详见 [guides/02 §11](./docs/guides/02-Docker部署与compose管理.md)。
+
 ### 其他脚本
 
 | 命令 | 说明 |
@@ -70,6 +84,7 @@ docker compose up -d --build
 | `pnpm check:signed:curl` | 用 curl 重放签名请求做 HTTP 栈对照 |
 | `pnpm run docs:dev` / `docs:build` / `docs:preview` | 文档站预览 / 构建 / 本地预览构建产物 |
 | `pnpm run docker:up` / `docker:down` / `docker:logs` | Compose 构建启动 / 停止并保留数据卷 / 查看日志 |
+| `pnpm run deploy:modelscope` | 发布到魔搭创空间；追加 `-- --dry-run` 做离线自检 |
 
 > **注意**：仓库不读取 `.env` 文件，改 `.env` 不会影响本地运行行为；环境变量需要直接注入进程（或用 Compose 插值）。相关开关见 [配置说明](#配置)。
 

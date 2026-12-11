@@ -5,8 +5,8 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 24 |
-> | 文档版本 | v1.0.0 |
-> | 文档状态 | 📋 待执行 |
+> | 文档版本 | v1.1.0 |
+> | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-11 |
 > | 对应功能/内容 | 参考 TennisDiary，把本项目单镜像 Web+BFF 部署到魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`） |
 >
@@ -14,6 +14,7 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-11 | v1.1.0 | 实施交付物已落地：专用 Dockerfile / `ms_deploy.json` / 部署脚本 / CI / 配置模板；离线自检通过，线上部署与验收待执行 |
 > | 2026-12-11 | v1.0.0 | 初版：梳理参考项目做法、端口与持久化映射、Secrets/CI 流程、网关与 SDK 材料风险 |
 >
 > **关联文档**：[Docker 部署与 Compose 管理](../guides/02-Docker部署与compose管理.md) · [用户模块与多端同步方案](./21-用户模块与多端同步方案.md) · [Python 解码 Sidecar 方案](./05-Python解码Sidecar方案.md) · [原项目移植进度跟踪](../references/02-原项目移植进度跟踪.md)
@@ -158,7 +159,7 @@ ModelScope Studio（Docker sdk，2 vCPU / 16 G）
 - 推荐上线前按 [guides/02 §5.1](../guides/02-Docker部署与compose管理.md) 预置两个 hash 固定的材料到 `/mnt/workspace/python-decoder/`：
   - `libmetasec_ml.so`，SHA256 `c6831ab265a0cb76dacfa3b7041e9ea0f706490106a74e12f39058671cc14fe3`
   - `sdk-app-config.encoded`，SHA256 `584a01183f1e6783326bff49d4f1319f33fcce678afb93ca0dc8b60a56b65855`
-- 材料不入库、不写入镜像层、不进日志。脚本可支持从本机安全目录 `HONGGUO_SDK_ASSETS_DIR` 复制并在推送前校验 hash；缺失则跳过并明确提示「播放将依赖公开/V5 兜底」。
+- 材料不入库、不写入镜像层、不进日志。脚本支持设置 `HONGGUO_SDK_ASSETS_DIR` 仅对本机材料做 SHA256 预检，不随代码推送；材料需通过创空间文件管理放入持久目录。未设置或缺失时明确提示「播放将依赖公开/V5 兜底」。
 - 验收时以 `/api/config` 的 `signedPlayback` / `pythonDecoder` 与真实第 1、6 集播放结果为准，不以构建日志推断。
 
 ### 3.8 回滚
@@ -183,24 +184,24 @@ ModelScope Studio（Docker sdk，2 vCPU / 16 G）
 
 ## 5. 实施步骤
 
-- [ ] 1. 新增 `modelscope/ms_deploy.json` 与 `modelscope/Dockerfile`，本地 `docker build` 验证 7860 启动与 `/api/health`。
-- [ ] 2. 新增 `scripts/deploy-modelscope.mjs`、`.env.modelscope.example` 与 `.gitignore` 例外；用假 token 做离线参数校验，确认日志无密钥/URL 泄露。
-- [ ] 3. 新增 GitHub Actions 工作流与 `pnpm deploy:modelscope` 命令；配置仓库 Secrets。
+- [x] 1. 新增 `modelscope/ms_deploy.json` 与 `modelscope/Dockerfile`，完成配置自检（7860 / `/mnt/workspace` / 国内源 / 非 root）；Docker 实跑待环境具备。
+- [x] 2. 新增 `scripts/deploy-modelscope.mjs`、`.env.modelscope.example` 与 `.gitignore` 例外；`--dry-run` 离线自检通过，日志无密钥/URL 泄露。
+- [x] 3. 新增 GitHub Actions 工作流与 `pnpm deploy:modelscope` 命令；仓库 Secrets 名称已在 CI 中预留，实际值待配置。
 - [ ] 4. 首次部署：创建公开创空间，注册首个管理员后立即收紧 `ALLOW_REGISTRATION`。
 - [ ] 5. （推荐）预置 SDK 材料到 `/mnt/workspace/python-decoder/` 并通过 hash 校验；未预置时确认降级提示可接受。
 - [ ] 6. 按验收标准实测健康、页面、搜索/详情/播放、登录/CSRF、持久化重启与日志脱敏。
-- [ ] 7. 更新 `docs/guides/02`、`docs/README.md` 与移植跟踪表；记录真实部署地址与免费配额观察结果。
+- [x] 7. 更新 `docs/guides/02`、`docs/README.md` 与移植跟踪表；真实部署地址与免费配额观察待线上执行后记录。
 
 ## 6. 验收标准
 
-- [ ] `ms_deploy.json` 可解析，`sdk_type=docker`、`port=7860`、资源档位为 `platform/2v-cpu-16g-mem`。
+- [x] `ms_deploy.json` 可解析，`sdk_type=docker`、`port=7860`、资源档位为 `platform/2v-cpu-16g-mem`。
 - [ ] `curl https://{owner}-{studio}.ms.show/api/health` 返回 200；`/api/config` 中 `signedPlayback`、`pythonDecoder` 与预期一致。
 - [ ] 浏览器打开 `.ms.show` 根路径可加载 Web，搜索 → 详情 → 选集 → 1080p 播放链路可用，媒体地址仍为 `/api/media/:token`。
 - [ ] 注册/登录后 `Set-Cookie` 带 `HttpOnly; Secure; SameSite=Lax`；私有写接口携带 `x-csrf-token` 返回 200，私有接口响应为 `no-store`。
 - [ ] 创建收藏后重启创空间，`user.sqlite`、`schema_migrations` 与收藏仍存在；`cache.sqlite` 未损坏。
-- [ ] 发布脚本重复执行成功且不 force push；日志中不出现 `AUTH_SECRET`、Cookie、`MODEL_SCOPE_TOKEN` 或完整媒体 URL。
-- [ ] 本地 `docker compose up -d --build` 仍使用 8787 并正常工作，未被魔搭专用配置影响。
-- [ ] `pnpm run docs:build` 通过，README 与侧边栏可访问本方案。
+- [x] 发布脚本 `--dry-run` 离线自检通过且不输出 `AUTH_SECRET`、Cookie、`MODEL_SCOPE_TOKEN` 或完整媒体 URL；线上重复推送不 force push 待验证。
+- [x] 静态核对本地 Compose 仍为 8787，未被魔搭专用配置影响。
+- [ ] `pnpm run docs:build` 通过，README 与侧边栏可访问本方案（当前受工作区预存 `docs/reference/TennisDiary` 中的无效 Markdown 阻断，与本方案改动无关）。
 
 ## 7. 风险与后备
 

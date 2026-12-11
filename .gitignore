@@ -5,6 +5,7 @@ dist-ssr/
 .env
 .env.*
 !.env.example
+!.env.modelscope.example
 .DS_Store
 Thumbs.db
 *.log

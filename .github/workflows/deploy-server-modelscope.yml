@@ -1,0 +1,40 @@
+name: Deploy Web to ModelScope Studio
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'services/python-decoder/**'
+      - 'modelscope/**'
+      - 'scripts/deploy-modelscope.mjs'
+      - '.github/workflows/deploy-server-modelscope.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Deploy to ModelScope Studio
+        run: node scripts/deploy-modelscope.mjs
+        env:
+          MODEL_SCOPE_TOKEN: ${{ secrets.MODEL_SCOPE_TOKEN }}
+          MODEL_SCOPE_USERNAME: ${{ secrets.MODEL_SCOPE_USERNAME }}
+          MODEL_SCOPE_STUDIO_NAME: ${{ secrets.MODEL_SCOPE_STUDIO_NAME }}
+          MODEL_SCOPE_VISIBILITY: ${{ secrets.MODEL_SCOPE_VISIBILITY }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          AUTH_ENABLED: ${{ secrets.AUTH_ENABLED }}
+          ALLOW_REGISTRATION: ${{ secrets.ALLOW_REGISTRATION }}
+          SIGNED_PLAYBACK_ENABLED: ${{ secrets.SIGNED_PLAYBACK_ENABLED }}
+          PYTHON_DECODER_ENABLED: ${{ secrets.PYTHON_DECODER_ENABLED }}
+          PLAY_RETRY_ENABLED: ${{ secrets.PLAY_RETRY_ENABLED }}
+          LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
+          TZ: ${{ secrets.TZ }}
+          ALLOWED_ORIGINS: ${{ secrets.ALLOWED_ORIGINS }}
