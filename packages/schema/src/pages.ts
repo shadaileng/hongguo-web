@@ -405,6 +405,11 @@ export const detailPage: PageSchema = {
       params: { seriesId: '{$route.params.id}', source: '$settings.source' },
     },
     { id: 'sequels', source: 'detail.sequels', params: { seriesId: '{$route.params.id}' } },
+    {
+      id: 'resume',
+      source: 'detail.resume',
+      params: { seriesId: '{$route.params.id}', source: '$settings.source' },
+    },
   ],
   layout: {
     type: 'page',
@@ -447,11 +452,11 @@ export const detailPage: PageSchema = {
                 children: [
                   {
                     type: 'button',
-                    props: { label: '播放第一集', variant: 'primary' },
+                    props: { label: '$data.resume.label', variant: 'primary' },
                     on: {
                       click: {
                         type: 'navigate',
-                        to: '/play/{$data.detail.seriesId}/{$data.detail.episodes.0.vid}',
+                        to: '/play/{$data.detail.seriesId}/{$data.resume.vid}',
                         query: { from: 'detail' },
                         handoff: true,
                       },

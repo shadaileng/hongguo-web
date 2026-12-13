@@ -95,11 +95,18 @@ test('detail page hands its detail snapshot to the play page', () => {
   const detail = pageSchemas.find((page) => page.id === 'detail');
   assert.ok(detail, 'detail page exists');
 
-  const firstEpisode = findButton(detail.layout.children as SchemaNode[], '播放第一集');
-  assert.ok(firstEpisode, '播放第一集 button exists');
-  assert.deepEqual(firstEpisode.on?.click, {
+  const resumeSource = detail.data?.find((spec) => spec.id === 'resume');
+  assert.deepEqual(resumeSource, {
+    id: 'resume',
+    source: 'detail.resume',
+    params: { seriesId: '{$route.params.id}', source: '$settings.source' },
+  });
+
+  const playButton = findButton(detail.layout.children as SchemaNode[], '$data.resume.label');
+  assert.ok(playButton, 'resume-aware play button exists');
+  assert.deepEqual(playButton.on?.click, {
     type: 'navigate',
-    to: '/play/{$data.detail.seriesId}/{$data.detail.episodes.0.vid}',
+    to: '/play/{$data.detail.seriesId}/{$data.resume.vid}',
     query: { from: 'detail' },
     handoff: true,
   });
