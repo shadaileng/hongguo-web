@@ -33,6 +33,27 @@ function guest(): void {
   auth.csrfToken = '';
 }
 
+test('同步使用每端唯一 deviceId 并持久化到本机', async () => {
+  stubStorage();
+  setActivePinia(createPinia());
+  const library = useLibraryStore();
+  login();
+  const devices: string[] = [];
+
+  mock.method(authApi, 'pushLibrary', async (device: string, items: LibrarySyncItem[]) => {
+    devices.push(device);
+    return { ok: true, count: items.length, events: items.length, serverTime: 100 };
+  });
+  mock.method(authApi, 'pullLibrary', async () => ({ items: [], serverTime: 100 }));
+
+  library.addHistory({ seriesId: '7700000000000000009', title: '设备测试' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.match(devices[0] ?? '', /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal(localStorage.getItem('hongguo.library.device-id'), devices[0]);
+  mock.restoreAll();
+});
+
 test('登录尚未完成时添加收藏会入队，登录后补传', async () => {
   stubStorage();
   setActivePinia(createPinia());

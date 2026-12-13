@@ -20,7 +20,7 @@ import {
   setSessionCookie,
 } from './session.js';
 import type { UserStore } from './store.js';
-import { AuthError, type LibraryKind, type LibrarySyncInput, type PublicUser } from './types.js';
+import { AuthError, type LibraryEventInput, type LibraryKind, type LibrarySyncInput, type PublicUser } from './types.js';
 
 export interface UserRoutesOptions {
   store: UserStore;
@@ -82,6 +82,18 @@ function payloadOf(value: unknown): string {
     throw new AuthError('记录内容不是合法 JSON', 400, 'input');
   }
   return payload;
+}
+
+function seqOf(value: unknown): number {
+  const seq = Math.trunc(Number(value));
+  if (!Number.isSafeInteger(seq) || seq <= 0) throw new AuthError('事件序号无效', 400, 'input');
+  return seq;
+}
+
+function timeOf(value: unknown, fallback: number): number | null {
+  if (value === undefined || value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function loginLimiter(kind: string): {
@@ -280,8 +292,11 @@ export function createUserRoutes(options: UserRoutesOptions): {
       const since = Math.max(0, Number(req.query.since) || 0);
       const deviceId = String(req.query.deviceId ?? 'web').slice(0, 64) || 'web';
       const items = store.listLibrary(req.authUser!.id, since);
+      const events = String(req.query.events ?? '') === '1'
+        ? store.listLibraryEvents(req.authUser!.id, since)
+        : [];
       store.upsertLibrary(req.authUser!.id, [], deviceId);
-      res.json({ items, serverTime: Date.now() });
+      res.json({ items, events, serverTime: Date.now() });
     }),
   );
 
@@ -292,16 +307,27 @@ export function createUserRoutes(options: UserRoutesOptions): {
     wrap((req, res) => {
       const raw = req.body?.items;
       if (!Array.isArray(raw) || raw.length > 200) throw new AuthError('同步条目过多', 400, 'input');
+      const rawEvents = req.body?.events;
+      if (rawEvents !== undefined && !Array.isArray(rawEvents)) throw new AuthError('事件列表无效', 400, 'input');
+      if (Array.isArray(rawEvents) && rawEvents.length > 200) throw new AuthError('同步事件过多', 400, 'input');
       const deviceId = String(req.body?.deviceId ?? 'web').slice(0, 64) || 'web';
       const items: LibrarySyncInput[] = raw.map((entry: Record<string, unknown>) => ({
         kind: kindOf(entry?.kind),
         seriesId: seriesIdOf(entry?.seriesId),
         payload: payloadOf(entry?.payload),
-        deletedAt: entry?.deletedAt === undefined ? null : Number(entry.deletedAt) || Date.now(),
-        updatedAt: entry?.updatedAt === undefined ? Date.now() : Number(entry.updatedAt) || Date.now(),
+        deletedAt: timeOf(entry?.deletedAt, Date.now()),
+        updatedAt: timeOf(entry?.updatedAt, Date.now()) ?? Date.now(),
       }));
-      const serverTime = store.upsertLibrary(req.authUser!.id, items, deviceId);
-      res.json({ ok: true, count: items.length, serverTime });
+      const events: LibraryEventInput[] = (rawEvents ?? []).map((entry: Record<string, unknown>) => ({
+        seq: seqOf(entry?.seq),
+        kind: kindOf(entry?.kind),
+        seriesId: seriesIdOf(entry?.seriesId),
+        payload: payloadOf(entry?.payload),
+        deletedAt: timeOf(entry?.deletedAt, Date.now()),
+        clientUpdatedAt: timeOf(entry?.clientUpdatedAt, Date.now()),
+      }));
+      const serverTime = store.upsertLibrary(req.authUser!.id, items, deviceId, events);
+      res.json({ ok: true, count: items.length, events: events.length, serverTime });
     }),
   );
 

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.28.0] - 2026-12-13
+
+### Added
+
+- 收藏与历史同步改为多端并集：按 `kind + seriesId` 合并本地与云端条目，同条记录字段级合并（观看集数取最大、加入时间取最早、非空信息保留），不再整体覆盖本地；状态保留全集，仅展示层限制收藏 100 / 历史 30 条。
+- 每端生成并持久化唯一 `deviceId` 与单调递增事件序号；`POST/GET /api/me/library` 支持带序号事件的幂等写入与增量拉取。
+- 新增迁移 `003_library_events_and_versions`：`user_library_events` 记录每次写入，`library_item_versions` 保留多端版本；同一剧集短窗口内出现不同版本时，「我的」页显示「其他设备也有修改」提示。
+
+### Changed
+
+- 服务端写入时间改用服务端时间，不再按 100/30 物理删除旧记录；待同步队列超过 400 条只告警不再丢弃。
+- 登录 / 注册 / 手动同步流程改为先推后拉、并集合并、补传本地独有条目；同步失败不再误判登出。
+
 ## [0.27.0] - 2026-12-13
 
 ### Added

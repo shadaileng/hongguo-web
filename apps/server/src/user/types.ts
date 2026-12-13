@@ -34,6 +34,8 @@ export interface LibraryItemRow {
   payload: string;
   updatedAt: number;
   deletedAt: number | null;
+  /** True when two devices wrote divergent payloads in a short window. */
+  conflict?: boolean;
 }
 
 export interface LibrarySyncInput {
@@ -42,6 +44,26 @@ export interface LibrarySyncInput {
   payload?: string;
   deletedAt?: number | null;
   updatedAt?: number;
+}
+
+export interface LibraryEventInput {
+  seq: number;
+  kind: LibraryKind;
+  seriesId: string;
+  payload?: string;
+  deletedAt?: number | null;
+  clientUpdatedAt?: number;
+}
+
+export interface LibraryEventRow {
+  deviceId: string;
+  seq: number;
+  kind: LibraryKind;
+  seriesId: string;
+  op: 'upsert' | 'delete';
+  payload: string;
+  clientTime: number | null;
+  serverTime: number;
 }
 
 export class AuthError extends Error {

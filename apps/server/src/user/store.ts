@@ -9,6 +9,8 @@ import {
 import { USER_MIGRATIONS } from './migrations.js';
 import {
   AuthError,
+  type LibraryEventInput,
+  type LibraryEventRow,
   type LibraryItemRow,
   type LibraryKind,
   type LibrarySyncInput,
@@ -19,8 +21,6 @@ import {
 } from './types.js';
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const FAVORITE_LIMIT = 100;
-const HISTORY_LIMIT = 30;
 
 export function publicUser(row: UserRow): PublicUser {
   return {
@@ -47,7 +47,8 @@ export interface UserStore {
   deleteSession(id: string): void;
   consumeTotpCode(userId: string, codeHash: string, step: number, expiresAt: number): boolean;
   listLibrary(userId: string, since?: number): LibraryItemRow[];
-  upsertLibrary(userId: string, items: LibrarySyncInput[], deviceId: string): number;
+  listLibraryEvents(userId: string, since?: number): LibraryEventRow[];
+  upsertLibrary(userId: string, items: LibrarySyncInput[], deviceId: string, events?: LibraryEventInput[]): number;
   deleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void;
   listUsers(): PublicUser[];
   listUserLibrary(userId: string): LibraryItemRow[];
@@ -92,11 +93,33 @@ export async function createUserStore(file: string): Promise<UserStore> {
     INSERT INTO user_sync_cursors (user_id, device_id, last_pulled_at) VALUES (?, ?, ?)
     ON CONFLICT(user_id, device_id) DO UPDATE SET last_pulled_at = excluded.last_pulled_at
   `);
-  const readOldLibrary = db.prepare(
-    'SELECT series_id FROM user_library_items WHERE user_id = ? AND kind = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT -1 OFFSET ?',
+  const readLibraryEvents = db.prepare(
+    `SELECT device_id, seq, kind, series_id, op, payload, client_time, server_time
+     FROM user_library_events WHERE user_id = ? AND server_time > ? ORDER BY server_time ASC`,
+  );
+  const readLibraryConflicts = db.prepare(
+    `SELECT kind, series_id FROM library_item_versions
+     WHERE user_id = ? AND deleted_at IS NULL
+     GROUP BY kind, series_id
+     HAVING COUNT(DISTINCT device_id) > 1
+        AND COUNT(DISTINCT payload) > 1
+        AND (MAX(updated_at) - MIN(updated_at)) <= 60000`,
+  );
+  const insertLibraryEvent = db.prepare(
+    `INSERT OR IGNORE INTO user_library_events
+      (user_id, device_id, seq, kind, series_id, op, payload, client_time, server_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertLibraryVersion = db.prepare(
+    `INSERT OR IGNORE INTO library_item_versions
+      (user_id, kind, series_id, device_id, seq, payload, updated_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const removeOldLibrary = db.prepare(
     'DELETE FROM user_library_items WHERE user_id = ? AND kind = ? AND series_id = ?',
+  );
+  const removeOldVersions = db.prepare(
+    'DELETE FROM library_item_versions WHERE user_id = ? AND kind = ? AND series_id = ?',
   );
   const insertTotpCode = db.prepare(
     'INSERT INTO used_totp_codes (user_id, code_hash, step, expires_at) VALUES (?, ?, ?, ?)',
@@ -111,23 +134,32 @@ export async function createUserStore(file: string): Promise<UserStore> {
   );
   const deleteSessions = db.prepare('DELETE FROM sessions WHERE user_id = ?');
   const deleteLibrary = db.prepare('DELETE FROM user_library_items WHERE user_id = ?');
+  const deleteEvents = db.prepare('DELETE FROM user_library_events WHERE user_id = ?');
+  const deleteVersions = db.prepare('DELETE FROM library_item_versions WHERE user_id = ?');
   const deleteCursors = db.prepare('DELETE FROM user_sync_cursors WHERE user_id = ?');
   const deleteTotpCodes = db.prepare('DELETE FROM used_totp_codes WHERE user_id = ?');
   const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
 
-  function rowToItem(row: Record<string, unknown>): LibraryItemRow {
+  function conflictKeysOf(userId: string): Set<string> {
+    const rows = readLibraryConflicts.all(userId) as Array<{ kind: string; series_id: string }>;
+    return new Set(rows.map((row) => `${row.kind}:${row.series_id}`));
+  }
+
+  function rowToItem(row: Record<string, unknown>, conflicts?: Set<string>): LibraryItemRow {
+    const kind = row.kind as LibraryKind;
+    const seriesId = String(row.series_id);
     return {
-      kind: row.kind as LibraryKind,
-      seriesId: String(row.series_id),
+      kind,
+      seriesId,
       payload: String(row.payload ?? '{}'),
       updatedAt: Number(row.updated_at) || 0,
       deletedAt: row.deleted_at === null || row.deleted_at === undefined ? null : Number(row.deleted_at),
+      ...(conflicts?.has(`${kind}:${seriesId}`) ? { conflict: true } : {}),
     };
   }
 
-  function capLibrary(userId: string, kind: LibraryKind, limit: number): void {
-    const stale = readOldLibrary.all(userId, kind, limit) as Array<{ series_id: string }>;
-    for (const row of stale) removeOldLibrary.run(userId, kind, row.series_id);
+  function deletedAtOf(value: number | null | undefined, now: number): number | null {
+    return value === undefined || value === null ? null : Number(value) || now;
   }
 
   function transaction(run: () => void): void {
@@ -228,32 +260,86 @@ export async function createUserStore(file: string): Promise<UserStore> {
     },
 
     listLibrary(userId: string, since = 0): LibraryItemRow[] {
+      const conflicts = conflictKeysOf(userId);
       const rows = (since > 0
         ? readLibrarySince.all(userId, since)
         : readLibrary.all(userId)) as Array<Record<string, unknown>>;
-      return rows.map(rowToItem);
+      return rows.map((row) => rowToItem(row, conflicts));
     },
 
-    upsertLibrary(userId: string, items: LibrarySyncInput[], deviceId: string): number {
+    listLibraryEvents(userId: string, since = 0): LibraryEventRow[] {
+      const rows = readLibraryEvents.all(userId, since) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        deviceId: String(row.device_id),
+        seq: Number(row.seq) || 0,
+        kind: row.kind as LibraryKind,
+        seriesId: String(row.series_id),
+        op: row.op === 'delete' ? 'delete' : 'upsert',
+        payload: String(row.payload ?? '{}'),
+        clientTime: row.client_time === null || row.client_time === undefined ? null : Number(row.client_time),
+        serverTime: Number(row.server_time) || 0,
+      }));
+    },
+
+    upsertLibrary(
+      userId: string,
+      items: LibrarySyncInput[],
+      deviceId: string,
+      events: LibraryEventInput[] = [],
+    ): number {
       const now = Date.now();
       transaction(() => {
-        for (const item of items) {
-          const updatedAt = Number.isFinite(item.updatedAt) ? Number(item.updatedAt) : now;
-          const deletedAt = item.deletedAt === undefined || item.deletedAt === null
-            ? null
-            : Number(item.deletedAt) || now;
-          writeLibrary.run(
-            userId,
-            item.kind,
-            item.seriesId,
-            item.payload ?? '{}',
-            updatedAt,
-            deletedAt,
-            deviceId,
-          );
+        if (events.length) {
+          let offset = 0;
+          for (const event of events) {
+            const deletedAt = deletedAtOf(event.deletedAt, now);
+            const result = insertLibraryEvent.run(
+              userId,
+              deviceId,
+              event.seq,
+              event.kind,
+              event.seriesId,
+              deletedAt ? 'delete' : 'upsert',
+              event.payload ?? '{}',
+              event.clientUpdatedAt ?? null,
+              now,
+            );
+            if (result.changes === 0) continue;
+            const versionTime = now + offset;
+            offset += 1;
+            insertLibraryVersion.run(
+              userId,
+              event.kind,
+              event.seriesId,
+              deviceId,
+              event.seq,
+              event.payload ?? '{}',
+              versionTime,
+              deletedAt,
+            );
+            writeLibrary.run(
+              userId,
+              event.kind,
+              event.seriesId,
+              event.payload ?? '{}',
+              versionTime,
+              deletedAt,
+              deviceId,
+            );
+          }
+        } else {
+          for (const item of items) {
+            writeLibrary.run(
+              userId,
+              item.kind,
+              item.seriesId,
+              item.payload ?? '{}',
+              now,
+              deletedAtOf(item.deletedAt, now),
+              deviceId,
+            );
+          }
         }
-        capLibrary(userId, 'favorite', FAVORITE_LIMIT);
-        capLibrary(userId, 'history', HISTORY_LIMIT);
         writeCursor.run(userId, deviceId, now);
       });
       return now;
@@ -268,17 +354,22 @@ export async function createUserStore(file: string): Promise<UserStore> {
     },
 
     listUserLibrary(userId: string): LibraryItemRow[] {
-      return (listAllLibrary.all(userId) as Array<Record<string, unknown>>).map(rowToItem);
+      const conflicts = conflictKeysOf(userId);
+      return (listAllLibrary.all(userId) as Array<Record<string, unknown>>)
+        .map((row) => rowToItem(row, conflicts));
     },
 
     adminDeleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void {
       removeOldLibrary.run(userId, kind, seriesId);
+      removeOldVersions.run(userId, kind, seriesId);
     },
 
     adminDeleteUser(userId: string): void {
       transaction(() => {
         deleteSessions.run(userId);
         deleteLibrary.run(userId);
+        deleteEvents.run(userId);
+        deleteVersions.run(userId);
         deleteCursors.run(userId);
         deleteTotpCodes.run(userId);
         deleteUser.run(userId);

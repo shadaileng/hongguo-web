@@ -20,6 +20,23 @@ export interface LibrarySyncItem {
   payload?: string;
   deletedAt?: number | null;
   updatedAt?: number;
+  /** Per-device monotonically increasing outbox sequence for idempotent writes. */
+  seq?: number;
+}
+
+export interface LibraryEventInput {
+  seq: number;
+  kind: 'favorite' | 'history';
+  seriesId: string;
+  payload?: string;
+  deletedAt?: number | null;
+  clientUpdatedAt?: number;
+}
+
+export interface LibraryEventRow extends LibraryEventInput {
+  deviceId: string;
+  op: 'upsert' | 'delete';
+  serverTime: number;
 }
 
 export interface LibraryPullResponse {
@@ -29,7 +46,9 @@ export interface LibraryPullResponse {
     payload: string;
     updatedAt: number;
     deletedAt: number | null;
+    conflict?: boolean;
   }>;
+  events?: LibraryEventRow[];
   serverTime: number;
 }
 
@@ -95,14 +114,15 @@ export const authApi = {
     return post('/auth/totp/disable', {}, csrfToken);
   },
   pullLibrary(deviceId: string, since = 0): Promise<LibraryPullResponse> {
-    return request(`/me/library?deviceId=${encodeURIComponent(deviceId)}&since=${since}`);
+    return request(`/me/library?deviceId=${encodeURIComponent(deviceId)}&since=${since}&events=1`);
   },
   pushLibrary(
     deviceId: string,
     items: LibrarySyncItem[],
     csrfToken: string,
-  ): Promise<{ ok: boolean; count: number; serverTime: number }> {
-    return post('/me/library', { deviceId, items }, csrfToken);
+    events: LibraryEventInput[] = [],
+  ): Promise<{ ok: boolean; count: number; events: number; serverTime: number }> {
+    return post('/me/library', { deviceId, items, events }, csrfToken);
   },
   adminUsers(): Promise<{ items: AuthUser[] }> {
     return request('/admin/users');

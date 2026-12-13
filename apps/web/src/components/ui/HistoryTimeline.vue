@@ -17,6 +17,8 @@ export interface TimelineItem {
   watchedMs?: number;
   /** 1-based index of the last episode opened (history cards only). */
   lastEpisodeIndex?: number;
+  /** True when another device wrote a divergent version recently. */
+  conflict?: boolean;
 }
 
 type Bucket = 'today' | 'yesterday' | 'earlier';
@@ -242,6 +244,11 @@ function markFailed(seriesId: string): void {
             </span>
           </div>
           <h3 class="mt-2 line-clamp-2 text-sm font-medium leading-5 text-ink">{{ item.title || '未命名短剧' }}</h3>
+          <div v-if="item.conflict" class="mt-1 flex flex-wrap gap-1">
+            <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-600">
+              其他设备也有修改
+            </span>
+          </div>
           <div v-if="item.source" class="mt-1 flex flex-wrap gap-1">
             <span class="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-muted">
               {{ item.source }}

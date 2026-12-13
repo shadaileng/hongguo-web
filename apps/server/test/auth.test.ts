@@ -92,6 +92,62 @@ test('register, library sync, TOTP login and admin routes', async () => {
     assert.ok(pulled.items.some((item) => item.seriesId === 'dramabox:12345'), '外部源复合 ID 必须可同步');
     assert.equal(JSON.parse(pulled.items.find((item) => item.seriesId === '1234567890123456789')!.payload).title, '测试剧');
 
+    const eventSeries = '7711182077240036377';
+    const eventPush = await fetch(`${base}/api/me/library`, {
+      method: 'POST',
+      headers: writeHeaders,
+      body: JSON.stringify({
+        deviceId: 'dev1',
+        items: [],
+        events: [
+          { seq: 1, kind: 'favorite', seriesId: eventSeries, payload: JSON.stringify({ title: '事件A' }) },
+          { seq: 2, kind: 'favorite', seriesId: eventSeries, payload: JSON.stringify({ title: '事件B' }) },
+        ],
+      }),
+    });
+    assert.equal(eventPush.status, 200, '带序号事件可写入');
+    const duplicate = await fetch(`${base}/api/me/library`, {
+      method: 'POST',
+      headers: writeHeaders,
+      body: JSON.stringify({
+        deviceId: 'dev1',
+        items: [],
+        events: [{ seq: 1, kind: 'favorite', seriesId: eventSeries, payload: JSON.stringify({ title: '事件C' }) }],
+      }),
+    });
+    assert.equal(duplicate.status, 200, '重复事件请求本身合法');
+    const withEvents = await (await fetch(`${base}/api/me/library?events=1`, { headers: { cookie } })).json() as {
+      items: Array<{ seriesId: string; payload: string; conflict?: boolean }>;
+      events: Array<{ deviceId: string; seq: number }>;
+    };
+    const eventItem = withEvents.items.find((entry) => entry.seriesId === eventSeries)!;
+    assert.equal(JSON.parse(eventItem.payload).title, '事件B', '重复 seq 不能覆盖较新事件');
+    assert.ok(withEvents.events.some((entry) => entry.deviceId === 'dev1' && entry.seq === 2));
+
+    const parallelLogin = await fetch(`${base}/api/auth/login/password`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ username: 'admin', password: 'password123' }),
+    });
+    const parallelCookie = String(parallelLogin.headers.get('set-cookie') ?? '').split(';')[0];
+    const parallelCsrf = ((await parallelLogin.json()) as { csrfToken: string }).csrfToken;
+    const parallelPush = await fetch(`${base}/api/me/library`, {
+      method: 'POST',
+      headers: { ...jsonHeaders, cookie: parallelCookie, 'x-csrf-token': parallelCsrf },
+      body: JSON.stringify({
+        deviceId: 'dev2',
+        items: [],
+        events: [{ seq: 1, kind: 'favorite', seriesId: eventSeries, payload: JSON.stringify({ title: '事件D' }) }],
+      }),
+    });
+    assert.equal(parallelPush.status, 200);
+    const conflictPull = await (await fetch(`${base}/api/me/library`, { headers: { cookie } })).json() as {
+      items: Array<{ seriesId: string; payload: string; conflict?: boolean }>;
+    };
+    const conflictItem = conflictPull.items.find((entry) => entry.seriesId === eventSeries)!;
+    assert.equal(JSON.parse(conflictItem.payload).title, '事件D', '最后到达的事件更新当前视图');
+    assert.equal(conflictItem.conflict, true, '两端短窗口内写入不同 payload 时标记冲突');
+
     const rejected = await fetch(`${base}/api/me/library`, {
       method: 'POST',
       headers: writeHeaders,
@@ -123,7 +179,7 @@ test('register, library sync, TOTP login and admin routes', async () => {
       current: string;
       pending: string[];
     };
-    assert.equal(migrationStatus.current, '002_create_user_indexes');
+    assert.equal(migrationStatus.current, '003_library_events_and_versions');
     assert.deepEqual(migrationStatus.pending, []);
 
     const migrationDenied = await fetch(`${base}/api/admin/migrations`, { headers: { cookie: viewerCookie } });
@@ -137,7 +193,7 @@ test('register, library sync, TOTP login and admin routes', async () => {
     assert.equal(migrationRun.status, 200);
     const migrationResult = (await migrationRun.json()) as { applied: string[]; skipped: string[] };
     assert.deepEqual(migrationResult.applied, []);
-    assert.equal(migrationResult.skipped.length, 2);
+    assert.equal(migrationResult.skipped.length, 3);
 
     const deleteSelf = await fetch(`${base}/api/admin/users/${firstUser.user.id}`, {
       method: 'DELETE',

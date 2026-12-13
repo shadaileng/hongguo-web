@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.24 |
+> | 文档版本 | v1.0.25 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-07 |
+> | 最后更新 | 2026-12-13 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-13 | v1.0.25 | §11.8 `/api/me/library` 增加 `events=1` 增量拉取与 `events[].seq` 幂等写入，冲突条目返回 `conflict`（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
 > | 2026-12-08 | v1.0.24 | §9.3 新增 `admin-delete-user` 动作；§11.8 新增 `DELETE /api/admin/users/:id`（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-08 | v1.0.23 | §9.3 动作类型新增 `register`，对齐独立注册页（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-07 | v1.0.22 | §11.8 新增管理员迁移状态/执行接口与 `migration-failed` 错误（[22 号方案](../plans/22-数据库迁移管理方案.md)） |
@@ -596,8 +597,8 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | POST | `/api/auth/totp/setup` | — | `{ secret, uri }` |
 | POST | `/api/auth/totp/enable` | `{ code }` | `{ ok: true }` |
 | POST | `/api/auth/totp/disable` | — | `{ ok: true }` |
-| GET | `/api/me/library` | `since`、`deviceId` | `{ items, serverTime }` |
-| POST | `/api/me/library` | `{ deviceId, items }` | `{ ok, count, serverTime }` |
+| GET | `/api/me/library` | `since`、`deviceId`、`events=1` | `{ items, events, serverTime }` |
+| POST | `/api/me/library` | `{ deviceId, items, events }` | `{ ok, count, events, serverTime }` |
 | GET | `/api/admin/users` | — | `{ items }` |
 | DELETE | `/api/admin/users/:id` | `id` + CSRF | `{ ok: true }` |
 | GET | `/api/admin/migrations` | — | `{ current, applied, pending }` |
@@ -605,7 +606,7 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | GET | `/api/admin/users/:id/library` | `id` | `{ items }` |
 | DELETE | `/api/admin/users/:id/library/:kind/:seriesId` | `id`、`kind`、`seriesId` + CSRF | `{ ok: true }` |
 
-`user` 形如 `{ id, username, role: 'user' | 'admin', totpEnabled }`。`items` 中的 `kind` 为 `favorite` / `history`，`payload` 为 JSON 字符串，`deletedAt` 非 `null` 表示墓碑删除。首个注册用户自动成为 `admin`。详见 [用户模块与多端同步方案](../plans/21-用户模块与多端同步方案.md)。
+`user` 形如 `{ id, username, role: 'user' | 'admin', totpEnabled }`。`items` 中的 `kind` 为 `favorite` / `history`，`payload` 为 JSON 字符串，`deletedAt` 非 `null` 表示墓碑删除；`conflict: true` 表示短窗口内存在多端不同版本。`events` 元素形如 `{ seq, kind, seriesId, payload, deletedAt, clientUpdatedAt }`，服务端按 `(deviceId, seq)` 幂等去重并保留多版本。首个注册用户自动成为 `admin`。详见 [用户模块与多端同步方案](../plans/21-用户模块与多端同步方案.md) 与 [收藏历史同步不丢失方案](../plans/25-收藏历史同步不丢失方案.md)。
 
 ## 12. 上游契约
 

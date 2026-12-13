@@ -1003,7 +1003,7 @@ export const libraryPage: PageSchema = {
       },
       {
         type: 'section',
-        props: { title: '最近观看', description: '最多保留 30 条，仅存于本机。' },
+        props: { title: '最近观看', description: '最近显示 30 条，完整记录跨端保留。' },
         when: { path: 'data.library.activeTab', op: 'eq', value: 'history' },
         children: [
           {
