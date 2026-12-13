@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.0] - 2026-12-13
+
+### Added
+
+- 详情页播放按钮改为续播感知：首次进入显示「播放第一集」，播放过后按观看历史的 `lastEpisodeIndex` 显示「继续播放第 N 集」并从对应集起播；新增 `detail.resume` 数据源与 `resumeEpisode()`，历史集数越界、无效或剧集列表为空时回退第一集。
+- 新增 `detail-resume.test.ts` 覆盖无历史、有效历史、越界集数、无效值与空列表；schema 测试同步校验续播数据源与按钮绑定。全仓测试增至 176/176（core 63 + schema 16 + signing 69 + server 4 + web 24）。
+
+## [0.26.1] - 2026-12-13
+
+### Fixed
+
+- 修复详情页封面加载完成前降级封面被推到卡片下方：图片与占位层不再各自占据一个 2:3 高度，改为占位层常驻撑起容器、图片绝对定位淡入覆盖，卡片高度全程恒定。
+
 ## [0.26.0] - 2026-12-11
 
 ### Added

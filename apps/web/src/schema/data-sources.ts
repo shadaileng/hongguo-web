@@ -70,6 +70,34 @@ export function nextEpisode(detail: DramaDetail, vid: string): { vid: string; in
 }
 
 /**
+ * Pick the episode the detail page's primary play button should open. A
+ * positive `lastEpisodeIndex` from watch history points at the last opened
+ * episode; anything else (no history, stale index, empty list) falls back to
+ * the first episode. Exact resume-to-second is handled by the play page via
+ * the per-vid playback position store.
+ */
+export function resumeEpisode(
+  detail: DramaDetail,
+  lastEpisodeIndex: number,
+): { vid: string; index: number; label: string; resume: boolean } | null {
+  const episodes = Array.isArray(detail.episodes) ? detail.episodes : [];
+  const first = episodes[0];
+  if (!first) return null;
+  const index = Number(lastEpisodeIndex);
+  const target =
+    Number.isSafeInteger(index) && index > 0
+      ? episodes.find((item) => item.index === index)
+      : undefined;
+  const episode = target ?? first;
+  return {
+    vid: episode.vid,
+    index: episode.index || 1,
+    label: target ? `继续播放第 ${episode.index} 集` : '播放第一集',
+    resume: Boolean(target),
+  };
+}
+
+/**
  * Named data sources referenced by page schemas. Adding a page capability means
  * registering one function here, not editing a page component.
  */
@@ -120,6 +148,27 @@ export const dataSources: DataSourceRegistry = {
       Boolean(params.forceRefresh),
     );
     return nextEpisode(detail, text(params.vid));
+  },
+
+  /**
+   * Resume target for the detail page's primary play button. Reads the watch
+   * history (never the per-vid position store) so the label and destination
+   * stay consistent across reloads and signed-in devices. Detail loading is
+   * shared with `detail.episodes` via the store's in-flight dedup.
+   */
+  'detail.resume': async (params) => {
+    const seriesId = text(params.seriesId);
+    const source = text(params.source, 'hongguo') as import('@hongguo/core').SourceId;
+    const fallback = { vid: '', index: 0, label: '播放第一集', resume: false };
+    if (!seriesId) return fallback;
+    const history = useLibraryStore(pinia).history.find((item) => item.seriesId === seriesId);
+    try {
+      const detail = await useDetailStore(pinia).load(seriesId, source);
+      return resumeEpisode(detail, Number(history?.lastEpisodeIndex ?? 0)) ?? fallback;
+    } catch {
+      // A failed detail fetch is reported by detail.episodes; keep the button usable.
+      return fallback;
+    }
   },
 
   'catalog.newReleases': async () => {
