@@ -28,29 +28,14 @@ const ratioClass = computed(() => (props.ratio === 'wide' ? 'aspect-video' : 'as
 <template>
   <div
     :class="[
-      'overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-card',
+      'relative overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-card',
       ratio === 'wide' ? 'w-full' : 'w-32 shrink-0 sm:w-44',
     ]"
   >
-    <img
-      v-if="src && !failed"
-      :src="src"
-      :alt="alt"
-      :class="[
-        'h-full w-full object-cover transition-opacity duration-200',
-        loaded ? 'opacity-100' : 'opacity-0',
-        ratioClass,
-      ]"
-      loading="lazy"
-      decoding="async"
-      @load="loaded = true"
-      @error="failed = true"
-    />
-    <!-- Loading shimmer: shown until the image loads (or fails). The gradient
-         plus a moving sheen gives a perceptible placeholder so first paint is
-         not a hard "flash" from empty to full. -->
+    <!-- Skeleton / fallback cover. Kept in normal flow so it always defines the
+         box height; the real image is absolutely positioned above it. This
+         avoids stacking two aspect-ratio boxes while the image is loading. -->
     <div
-      v-if="(src && !loaded && !failed) || (failed || !src)"
       :class="[
         'relative grid place-items-center overflow-hidden bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 text-3xl font-semibold text-slate-500',
         ratioClass,
@@ -63,6 +48,19 @@ const ratioClass = computed(() => (props.ratio === 'wide' ? 'aspect-video' : 'as
         aria-hidden="true"
       />
     </div>
+    <img
+      v-if="src && !failed"
+      :src="src"
+      :alt="alt"
+      :class="[
+        'absolute inset-0 h-full w-full object-cover transition-opacity duration-200',
+        loaded ? 'opacity-100' : 'opacity-0',
+      ]"
+      loading="lazy"
+      decoding="async"
+      @load="loaded = true"
+      @error="failed = true"
+    />
   </div>
 </template>
 

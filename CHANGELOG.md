@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.1] - 2026-12-13
+
+### Fixed
+
+- 修复详情页封面加载完成前降级封面被推到卡片下方：图片与占位层不再各自占据一个 2:3 高度，改为占位层常驻撑起容器、图片绝对定位淡入覆盖，卡片高度全程恒定。
+
 ## [0.26.0] - 2026-12-11
 
 ### Added
