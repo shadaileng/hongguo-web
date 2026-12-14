@@ -20,7 +20,7 @@ import {
   setSessionCookie,
 } from './session.js';
 import type { UserStore } from './store.js';
-import { AuthError, type LibraryKind, type LibrarySyncInput, type PublicUser } from './types.js';
+import { AuthError, type LibraryEventInput, type LibraryKind, type LibrarySyncInput, type PublicUser } from './types.js';
 
 export interface UserRoutesOptions {
   store: UserStore;
@@ -82,6 +82,18 @@ function payloadOf(value: unknown): string {
     throw new AuthError('记录内容不是合法 JSON', 400, 'input');
   }
   return payload;
+}
+
+function seqOf(value: unknown): number {
+  const seq = Math.trunc(Number(value));
+  if (!Number.isSafeInteger(seq) || seq <= 0) throw new AuthError('事件序号无效', 400, 'input');
+  return seq;
+}
+
+function timeOf(value: unknown, fallback: number): number | null {
+  if (value === undefined || value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function loginLimiter(kind: string): {
@@ -277,11 +289,78 @@ export function createUserRoutes(options: UserRoutesOptions): {
     '/library',
     requireAuth,
     wrap((req, res) => {
+      const userId = req.authUser!.id;
       const since = Math.max(0, Number(req.query.since) || 0);
       const deviceId = String(req.query.deviceId ?? 'web').slice(0, 64) || 'web';
-      const items = store.listLibrary(req.authUser!.id, since);
-      store.upsertLibrary(req.authUser!.id, [], deviceId);
-      res.json({ items, serverTime: Date.now() });
+      const rawHash = req.query.hash;
+      const hasHash = typeof rawHash === 'string' && /^[a-f0-9]{32}$/i.test(rawHash);
+      if (rawHash !== undefined && !hasHash) throw new AuthError('hash 无效', 400, 'input');
+      const rawLocalHash = req.query.localHash;
+      const hasLocalHash = typeof rawLocalHash === 'string' && /^[a-f0-9]{32}$/i.test(rawLocalHash);
+      if (rawLocalHash !== undefined && !hasLocalHash) throw new AuthError('本地 hash 无效', 400, 'input');
+      const rawServerSeq = req.query.serverSeq;
+      let serverSeqCursor = -1;
+      if (rawServerSeq !== undefined && String(rawServerSeq) !== '') {
+        serverSeqCursor = Math.trunc(Number(rawServerSeq));
+        if (!Number.isSafeInteger(serverSeqCursor) || serverSeqCursor < 0) {
+          throw new AuthError('事件序号无效', 400, 'input');
+        }
+      }
+      const rawVersion = req.query.version;
+      const hasVersion = rawVersion !== undefined && String(rawVersion) !== '';
+      const requestedVersion = hasVersion ? Math.trunc(Number(rawVersion)) : -1;
+      if (hasVersion && (!Number.isSafeInteger(requestedVersion) || requestedVersion < 0)) {
+        throw new AuthError('版本号无效', 400, 'input');
+      }
+      const state = store.getLibrarySyncState(userId);
+      const currentHash = store.getLibraryHash(userId);
+      const localMatches = !hasLocalHash || String(rawLocalHash).toLowerCase() === currentHash;
+      if (
+        hasHash
+        && String(rawHash).toLowerCase() === currentHash
+        && localMatches
+      ) {
+        res.json({
+          unchanged: true,
+          hash: currentHash,
+          serverSeq: state.serverSeq,
+          version: state.version,
+          items: [],
+          events: [],
+          serverTime: Date.now(),
+        });
+        return;
+      }
+      if (!hasHash && hasVersion && requestedVersion === state.version && localMatches) {
+        res.json({
+          unchanged: true,
+          hash: currentHash,
+          serverSeq: state.serverSeq,
+          version: state.version,
+          items: [],
+          events: [],
+          serverTime: Date.now(),
+        });
+        return;
+      }
+      const items = hasHash || hasVersion || !localMatches
+        ? store.listLibrary(userId, 0)
+        : store.listLibrary(userId, since);
+      const events = hasHash && serverSeqCursor >= 0
+        ? store.listLibraryEventsSince(userId, serverSeqCursor)
+        : !hasHash && !hasVersion && String(req.query.events ?? '') === '1'
+          ? store.listLibraryEvents(userId, since)
+          : [];
+      store.upsertLibrary(userId, [], deviceId);
+      res.json({
+        unchanged: false,
+        hash: currentHash,
+        serverSeq: state.serverSeq,
+        version: state.version,
+        items,
+        events,
+        serverTime: Date.now(),
+      });
     }),
   );
 
@@ -292,16 +371,46 @@ export function createUserRoutes(options: UserRoutesOptions): {
     wrap((req, res) => {
       const raw = req.body?.items;
       if (!Array.isArray(raw) || raw.length > 200) throw new AuthError('同步条目过多', 400, 'input');
+      const rawEvents = req.body?.events;
+      if (rawEvents !== undefined && !Array.isArray(rawEvents)) throw new AuthError('事件列表无效', 400, 'input');
+      if (Array.isArray(rawEvents) && rawEvents.length > 200) throw new AuthError('同步事件过多', 400, 'input');
+      if (req.body?.baseVersion !== undefined) {
+        const baseVersion = Math.trunc(Number(req.body.baseVersion));
+        if (!Number.isSafeInteger(baseVersion) || baseVersion < 0) {
+          throw new AuthError('基础版本号无效', 400, 'input');
+        }
+      }
+      if (req.body?.baseHash !== undefined && !/^[a-f0-9]{32}$/i.test(String(req.body.baseHash))) {
+        throw new AuthError('基础 hash 无效', 400, 'input');
+      }
       const deviceId = String(req.body?.deviceId ?? 'web').slice(0, 64) || 'web';
       const items: LibrarySyncInput[] = raw.map((entry: Record<string, unknown>) => ({
         kind: kindOf(entry?.kind),
         seriesId: seriesIdOf(entry?.seriesId),
         payload: payloadOf(entry?.payload),
-        deletedAt: entry?.deletedAt === undefined ? null : Number(entry.deletedAt) || Date.now(),
-        updatedAt: entry?.updatedAt === undefined ? Date.now() : Number(entry.updatedAt) || Date.now(),
+        deletedAt: timeOf(entry?.deletedAt, Date.now()),
+        updatedAt: timeOf(entry?.updatedAt, Date.now()) ?? Date.now(),
       }));
-      const serverTime = store.upsertLibrary(req.authUser!.id, items, deviceId);
-      res.json({ ok: true, count: items.length, serverTime });
+      const events: LibraryEventInput[] = (rawEvents ?? []).map((entry: Record<string, unknown>) => ({
+        seq: seqOf(entry?.seq),
+        kind: kindOf(entry?.kind),
+        seriesId: seriesIdOf(entry?.seriesId),
+        payload: payloadOf(entry?.payload),
+        deletedAt: timeOf(entry?.deletedAt, Date.now()),
+        clientUpdatedAt: timeOf(entry?.clientUpdatedAt, Date.now()),
+      }));
+      const userId = req.authUser!.id;
+      const result = store.upsertLibrary(userId, items, deviceId, events);
+      res.json({
+        ok: true,
+        count: items.length,
+        events: events.length,
+        deviceSeq: result.deviceSeq,
+        serverSeq: result.serverSeq,
+        version: result.version,
+        hash: store.getLibraryHash(userId),
+        serverTime: result.serverTime,
+      });
     }),
   );
 

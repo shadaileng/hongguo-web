@@ -46,7 +46,7 @@ test('最后播放集数随云端同步往返', async () => {
 
   mock.method(authApi, 'pushLibrary', async (_device: string, items: LibrarySyncItem[]) => {
     pushed.push(...items);
-    return { ok: true, count: items.length, serverTime: 1 };
+    return { ok: true, count: items.length, events: items.length, version: 1, serverTime: 1 };
   });
   mock.method(authApi, 'pullLibrary', async () => ({
     items: [{

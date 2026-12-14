@@ -17,6 +17,7 @@ import { getApi } from '../services/client';
 import { authApi, type LibrarySyncItem } from '../services/auth-api';
 import { useAuthStore } from '../stores/auth';
 import { useLibraryStore, type LibraryItem } from '../stores/library';
+import { sortForDisplay } from '../stores/library-merge';
 import { useSchemaEditorStore } from '../stores/schema-editor';
 
 function text(value: unknown, fallback = ''): string {
@@ -276,11 +277,12 @@ export const dataSources: DataSourceRegistry = {
     const library = useLibraryStore(pinia);
     const requested = typeof params.tab === 'string' ? params.tab : '';
     const activeTab = requested === 'favorites' || requested === 'history' ? requested : 'favorites';
-    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '' });
+    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '', conflict: item.conflict === true });
+    const display = (items: LibraryItem[], limit: number) => sortForDisplay(items).slice(0, limit).map(withSource);
     return {
       activeTab,
-      favorites: { items: library.favorites.map(withSource) },
-      history: { items: library.history.map(withSource) },
+      get favorites() { return { items: display(library.favorites, 100) }; },
+      get history() { return { items: display(library.history, 30) }; },
     };
   },
 
@@ -328,11 +330,12 @@ export const dataSources: DataSourceRegistry = {
     const library = useLibraryStore(pinia);
     const requested = typeof params.tab === 'string' ? params.tab : '';
     const activeTab = requested === 'favorites' || requested === 'history' ? requested : 'favorites';
-    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '' });
+    const withSource = (item: LibraryItem) => ({ ...item, source: item.tags[0] ?? '', conflict: item.conflict === true });
+    const display = (items: LibraryItem[], limit: number) => sortForDisplay(items).slice(0, limit).map(withSource);
     return {
       activeTab,
-      favorites: { items: library.favorites.map(withSource) },
-      history: { items: library.history.map(withSource) },
+      get favorites() { return { items: display(library.favorites, 100) }; },
+      get history() { return { items: display(library.history, 30) }; },
     };
   },
 

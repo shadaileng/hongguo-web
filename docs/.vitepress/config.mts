@@ -44,6 +44,7 @@ export default defineConfig({
             { text: '22：数据库迁移管理方案', link: '/plans/22-数据库迁移管理方案' },
             { text: '23：上游全链路故障播放降级方案', link: '/plans/23-上游全链路故障播放降级方案' },
             { text: '24：ModelScope 创空间部署方案', link: '/plans/24-ModelScope创空间部署方案' },
+            { text: '25：收藏历史同步不丢失方案', link: '/plans/25-收藏历史同步不丢失方案' },
           ],
         },
       ],

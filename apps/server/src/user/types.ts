@@ -34,6 +34,10 @@ export interface LibraryItemRow {
   payload: string;
   updatedAt: number;
   deletedAt: number | null;
+  /** Monotonic revision of this individual record. */
+  revision?: number;
+  /** True when two devices wrote divergent payloads in a short window. */
+  conflict?: boolean;
 }
 
 export interface LibrarySyncInput {
@@ -42,6 +46,32 @@ export interface LibrarySyncInput {
   payload?: string;
   deletedAt?: number | null;
   updatedAt?: number;
+}
+
+export interface LibraryEventInput {
+  seq: number;
+  kind: LibraryKind;
+  seriesId: string;
+  payload?: string;
+  deletedAt?: number | null;
+  clientUpdatedAt?: number;
+}
+
+export interface LibraryEventRow {
+  deviceId: string;
+  seq: number;
+  serverSeq: number;
+  kind: LibraryKind;
+  seriesId: string;
+  op: 'upsert' | 'delete';
+  payload: string;
+  clientTime: number | null;
+  serverTime: number;
+}
+
+export interface LibrarySyncState {
+  version: number;
+  serverSeq: number;
 }
 
 export class AuthError extends Error {
