@@ -6,6 +6,7 @@ import {
   type MigrationResult,
   type MigrationStatus,
 } from '../migrations.js';
+import { librarySnapshotHash } from './library-hash.js';
 import { USER_MIGRATIONS } from './migrations.js';
 import {
   AuthError,
@@ -16,6 +17,7 @@ import {
   type LibrarySyncInput,
   type PublicUser,
   type SessionRow,
+  type LibrarySyncState,
   type UserRole,
   type UserRow,
 } from './types.js';
@@ -48,7 +50,16 @@ export interface UserStore {
   consumeTotpCode(userId: string, codeHash: string, step: number, expiresAt: number): boolean;
   listLibrary(userId: string, since?: number): LibraryItemRow[];
   listLibraryEvents(userId: string, since?: number): LibraryEventRow[];
-  upsertLibrary(userId: string, items: LibrarySyncInput[], deviceId: string, events?: LibraryEventInput[]): number;
+  listLibraryEventsSince(userId: string, serverSeq: number): LibraryEventRow[];
+  getLibraryVersion(userId: string): number;
+  getLibrarySyncState(userId: string): LibrarySyncState;
+  getLibraryHash(userId: string): string;
+  upsertLibrary(
+    userId: string,
+    items: LibrarySyncInput[],
+    deviceId: string,
+    events?: LibraryEventInput[],
+  ): { serverTime: number; version: number; serverSeq: number; deviceSeq: number };
   deleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void;
   listUsers(): PublicUser[];
   listUserLibrary(userId: string): LibraryItemRow[];
@@ -75,27 +86,37 @@ export async function createUserStore(file: string): Promise<UserStore> {
   const updateTotpSecret = db.prepare('UPDATE users SET totp_secret_enc = ?, updated_at = ? WHERE id = ?');
   const updateTotpEnabled = db.prepare('UPDATE users SET totp_enabled = ?, updated_at = ? WHERE id = ?');
   const readLibrary = db.prepare(
-    'SELECT kind, series_id, payload, updated_at, deleted_at FROM user_library_items WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at ASC',
+    'SELECT kind, series_id, payload, updated_at, deleted_at, revision FROM user_library_items WHERE user_id = ? ORDER BY updated_at ASC',
   );
   const readLibrarySince = db.prepare(
-    'SELECT kind, series_id, payload, updated_at, deleted_at FROM user_library_items WHERE user_id = ? AND updated_at > ? ORDER BY updated_at ASC',
+    'SELECT kind, series_id, payload, updated_at, deleted_at, revision FROM user_library_items WHERE user_id = ? AND updated_at > ? ORDER BY updated_at ASC',
   );
   const writeLibrary = db.prepare(`
-    INSERT INTO user_library_items (user_id, kind, series_id, payload, updated_at, deleted_at, device_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO user_library_items (user_id, kind, series_id, payload, updated_at, deleted_at, device_id, revision)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
     ON CONFLICT(user_id, kind, series_id) DO UPDATE SET
       payload = excluded.payload,
       updated_at = excluded.updated_at,
       deleted_at = excluded.deleted_at,
-      device_id = excluded.device_id
+      device_id = excluded.device_id,
+      revision = user_library_items.revision + 1
   `);
   const writeCursor = db.prepare(`
     INSERT INTO user_sync_cursors (user_id, device_id, last_pulled_at) VALUES (?, ?, ?)
     ON CONFLICT(user_id, device_id) DO UPDATE SET last_pulled_at = excluded.last_pulled_at
   `);
+  const readLibraryState = db.prepare('SELECT version, server_seq FROM user_library_state WHERE user_id = ?');
+  const writeLibraryState = db.prepare(`
+    INSERT INTO user_library_state (user_id, version, server_seq) VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET version = excluded.version, server_seq = excluded.server_seq
+  `);
   const readLibraryEvents = db.prepare(
-    `SELECT device_id, seq, kind, series_id, op, payload, client_time, server_time
+    `SELECT device_id, seq, server_seq, kind, series_id, op, payload, client_time, server_time
      FROM user_library_events WHERE user_id = ? AND server_time > ? ORDER BY server_time ASC`,
+  );
+  const readLibraryEventsBySeq = db.prepare(
+    `SELECT device_id, seq, server_seq, kind, series_id, op, payload, client_time, server_time
+     FROM user_library_events WHERE user_id = ? AND server_seq > ? ORDER BY server_seq ASC`,
   );
   const readLibraryConflicts = db.prepare(
     `SELECT kind, series_id FROM library_item_versions
@@ -107,8 +128,8 @@ export async function createUserStore(file: string): Promise<UserStore> {
   );
   const insertLibraryEvent = db.prepare(
     `INSERT OR IGNORE INTO user_library_events
-      (user_id, device_id, seq, kind, series_id, op, payload, client_time, server_time)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (user_id, device_id, seq, server_seq, kind, series_id, op, payload, client_time, server_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertLibraryVersion = db.prepare(
     `INSERT OR IGNORE INTO library_item_versions
@@ -127,7 +148,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
   const cleanupTotpCodes = db.prepare('DELETE FROM used_totp_codes WHERE expires_at < ?');
   const listAllUsers = db.prepare('SELECT * FROM users ORDER BY created_at ASC');
   const listAllLibrary = db.prepare(
-    'SELECT kind, series_id, payload, updated_at, deleted_at FROM user_library_items WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
+    'SELECT kind, series_id, payload, updated_at, deleted_at, revision FROM user_library_items WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC',
   );
   const markDeleted = db.prepare(
     'UPDATE user_library_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND kind = ? AND series_id = ?',
@@ -136,6 +157,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
   const deleteLibrary = db.prepare('DELETE FROM user_library_items WHERE user_id = ?');
   const deleteEvents = db.prepare('DELETE FROM user_library_events WHERE user_id = ?');
   const deleteVersions = db.prepare('DELETE FROM library_item_versions WHERE user_id = ?');
+  const deleteLibraryState = db.prepare('DELETE FROM user_library_state WHERE user_id = ?');
   const deleteCursors = db.prepare('DELETE FROM user_sync_cursors WHERE user_id = ?');
   const deleteTotpCodes = db.prepare('DELETE FROM used_totp_codes WHERE user_id = ?');
   const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
@@ -154,12 +176,33 @@ export async function createUserStore(file: string): Promise<UserStore> {
       payload: String(row.payload ?? '{}'),
       updatedAt: Number(row.updated_at) || 0,
       deletedAt: row.deleted_at === null || row.deleted_at === undefined ? null : Number(row.deleted_at),
+      revision: Number(row.revision) || 1,
       ...(conflicts?.has(`${kind}:${seriesId}`) ? { conflict: true } : {}),
     };
   }
 
   function deletedAtOf(value: number | null | undefined, now: number): number | null {
     return value === undefined || value === null ? null : Number(value) || now;
+  }
+
+  function stateOf(userId: string): LibrarySyncState {
+    const row = readLibraryState.get(userId) as { version?: number; server_seq?: number } | undefined;
+    return {
+      version: Number(row?.version) || 0,
+      serverSeq: Number(row?.server_seq) || 0,
+    };
+  }
+
+  function versionOf(userId: string): number {
+    return stateOf(userId).version;
+  }
+
+  function listLibraryRows(userId: string, since = 0): LibraryItemRow[] {
+    const conflicts = conflictKeysOf(userId);
+    const rows = (since > 0
+      ? readLibrarySince.all(userId, since)
+      : readLibrary.all(userId)) as Array<Record<string, unknown>>;
+    return rows.map((row) => rowToItem(row, conflicts));
   }
 
   function transaction(run: () => void): void {
@@ -260,11 +303,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
     },
 
     listLibrary(userId: string, since = 0): LibraryItemRow[] {
-      const conflicts = conflictKeysOf(userId);
-      const rows = (since > 0
-        ? readLibrarySince.all(userId, since)
-        : readLibrary.all(userId)) as Array<Record<string, unknown>>;
-      return rows.map((row) => rowToItem(row, conflicts));
+      return listLibraryRows(userId, since);
     },
 
     listLibraryEvents(userId: string, since = 0): LibraryEventRow[] {
@@ -272,6 +311,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
       return rows.map((row) => ({
         deviceId: String(row.device_id),
         seq: Number(row.seq) || 0,
+        serverSeq: Number(row.server_seq) || 0,
         kind: row.kind as LibraryKind,
         seriesId: String(row.series_id),
         op: row.op === 'delete' ? 'delete' : 'upsert',
@@ -281,13 +321,45 @@ export async function createUserStore(file: string): Promise<UserStore> {
       }));
     },
 
+    listLibraryEventsSince(userId: string, serverSeq: number): LibraryEventRow[] {
+      const rows = readLibraryEventsBySeq.all(userId, serverSeq) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        deviceId: String(row.device_id),
+        seq: Number(row.seq) || 0,
+        serverSeq: Number(row.server_seq) || 0,
+        kind: row.kind as LibraryKind,
+        seriesId: String(row.series_id),
+        op: row.op === 'delete' ? 'delete' : 'upsert',
+        payload: String(row.payload ?? '{}'),
+        clientTime: row.client_time === null || row.client_time === undefined ? null : Number(row.client_time),
+        serverTime: Number(row.server_time) || 0,
+      }));
+    },
+
+    getLibraryVersion(userId: string): number {
+      return versionOf(userId);
+    },
+
+    getLibrarySyncState(userId: string): LibrarySyncState {
+      return stateOf(userId);
+    },
+
+    getLibraryHash(userId: string): string {
+      return librarySnapshotHash(listLibraryRows(userId, 0));
+    },
+
     upsertLibrary(
       userId: string,
       items: LibrarySyncInput[],
       deviceId: string,
       events: LibraryEventInput[] = [],
-    ): number {
+    ): { serverTime: number; version: number; serverSeq: number; deviceSeq: number } {
       const now = Date.now();
+      const initial = stateOf(userId);
+      let nextVersion = initial.version;
+      let nextServerSeq = initial.serverSeq;
+      let deviceSeq = 0;
+      let applied = 0;
       transaction(() => {
         if (events.length) {
           let offset = 0;
@@ -297,6 +369,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
               userId,
               deviceId,
               event.seq,
+              nextServerSeq + 1,
               event.kind,
               event.seriesId,
               deletedAt ? 'delete' : 'upsert',
@@ -305,6 +378,9 @@ export async function createUserStore(file: string): Promise<UserStore> {
               now,
             );
             if (result.changes === 0) continue;
+            applied += 1;
+            nextServerSeq += 1;
+            deviceSeq = Math.max(deviceSeq, event.seq);
             const versionTime = now + offset;
             offset += 1;
             insertLibraryVersion.run(
@@ -338,11 +414,16 @@ export async function createUserStore(file: string): Promise<UserStore> {
               deletedAtOf(item.deletedAt, now),
               deviceId,
             );
+            applied += 1;
           }
+        }
+        if (applied > 0) {
+          nextVersion += 1;
+          writeLibraryState.run(userId, nextVersion, nextServerSeq);
         }
         writeCursor.run(userId, deviceId, now);
       });
-      return now;
+      return { serverTime: now, version: nextVersion, serverSeq: nextServerSeq, deviceSeq };
     },
 
     deleteLibraryItem(userId: string, kind: LibraryKind, seriesId: string): void {
@@ -370,6 +451,7 @@ export async function createUserStore(file: string): Promise<UserStore> {
         deleteLibrary.run(userId);
         deleteEvents.run(userId);
         deleteVersions.run(userId);
+        deleteLibraryState.run(userId);
         deleteCursors.run(userId);
         deleteTotpCodes.run(userId);
         deleteUser.run(userId);

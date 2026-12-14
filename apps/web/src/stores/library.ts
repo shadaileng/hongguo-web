@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import type { DramaSummary, SourceId } from '@hongguo/core';
 import { getApi } from '../services/client';
 import { authApi, type LibraryEventInput, type LibrarySyncItem } from '../services/auth-api';
+import { libraryLocalHash } from './library-hash';
 import { libraryItemOf, mergeLibrarySnapshots, toCloudPayload } from './library-merge';
 import { pinia } from './pinia';
 import { useAuthStore } from './auth';
@@ -29,19 +30,36 @@ export interface LibraryState {
   updates: Record<string, UpdateInfo>;
   lastCheckAt: number;
   syncedAt: number;
+  /** Server-side global library version used for cheap change detection. */
+  libraryVersion: number;
+  /** MD5 of the logical cloud snapshot; primary change detector. */
+  libraryHash: string;
+  /** Last server event sequence applied to the local snapshot. */
+  lastServerSeq: number;
   /** Changes that could not be uploaded yet; survives reloads and retries. */
   pendingChanges: LibrarySyncItem[];
   syncError: string;
 }
 
+export const LIBRARY_SYNC_EVENT = 'hongguo:library-synced';
+
 const STORAGE_KEY = 'hongguo.library.v1';
 const DEVICE_STORAGE_KEY = 'hongguo.library.device-id';
 const SEQ_STORAGE_KEY = 'hongguo.library.device-seq';
+const VERSION_EPOCH_STORAGE_KEY = 'hongguo.library.version-epoch';
+/** Bump when sync cursor semantics change, to reset stale local cursors. */
+const VERSION_EPOCH = 2;
 const UPDATE_LIMIT = 100;
 const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 let cachedDeviceId: string | null = null;
 let cachedSeq: number | null = null;
+
+/** Drop cached browser identity; used when simulating a fresh browser or reload. */
+export function resetLibrarySyncRuntime(): void {
+  cachedDeviceId = null;
+  cachedSeq = null;
+}
 
 /** Stable per-browser identity; the legacy shared value is replaced on first use. */
 function deviceId(): string {
@@ -60,6 +78,10 @@ function deviceId(): string {
     cachedDeviceId = 'web-browser';
     return cachedDeviceId;
   }
+}
+
+function notifyLibrarySynced(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(LIBRARY_SYNC_EVENT));
 }
 
 /** Monotonic per-device outbox sequence; retrying a change reuses its seq. */
@@ -82,8 +104,8 @@ function nextSeq(): number {
 
 function emptyState(): LibraryState {
   return {
-    favorites: [], history: [], updates: {}, lastCheckAt: 0, syncedAt: 0,
-    pendingChanges: [], syncError: '',
+    favorites: [], history: [], updates: {}, lastCheckAt: 0, syncedAt: 0, libraryVersion: 0,
+    libraryHash: '', lastServerSeq: 0, pendingChanges: [], syncError: '',
   };
 }
 
@@ -103,8 +125,17 @@ function syncItemOf(value: unknown): LibrarySyncItem | null {
   };
 }
 
+function storedVersionEpoch(): number {
+  try {
+    return Math.trunc(Number(localStorage.getItem(VERSION_EPOCH_STORAGE_KEY)) || 0);
+  } catch {
+    return 0;
+  }
+}
+
 function load(): LibraryState {
   try {
+    const versionEpoch = storedVersionEpoch();
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyState();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -139,6 +170,15 @@ function load(): LibraryState {
       })(),
       lastCheckAt: Number(parsed.lastCheckAt) || 0,
       syncedAt: Number(parsed.syncedAt) || 0,
+      libraryVersion: versionEpoch === VERSION_EPOCH
+        ? Math.max(0, Math.trunc(Number(parsed.libraryVersion) || 0))
+        : 0,
+      libraryHash: versionEpoch === VERSION_EPOCH && typeof parsed.libraryHash === 'string'
+        ? parsed.libraryHash.slice(0, 32)
+        : '',
+      lastServerSeq: versionEpoch === VERSION_EPOCH
+        ? Math.max(0, Math.trunc(Number(parsed.lastServerSeq) || 0))
+        : 0,
       pendingChanges: (Array.isArray(parsed.pendingChanges) ? parsed.pendingChanges : [])
         .map(syncItemOf)
         .filter((item): item is LibrarySyncItem => item !== null),
@@ -169,6 +209,7 @@ export const useLibraryStore = defineStore('library', {
   actions: {
     persist(): void {
       try {
+        localStorage.setItem(VERSION_EPOCH_STORAGE_KEY, String(VERSION_EPOCH));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.$state));
       } catch {
         /* storage may be unavailable */
@@ -209,7 +250,14 @@ export const useLibraryStore = defineStore('library', {
           clientUpdatedAt: item.updatedAt,
         }));
       try {
-        const result = await authApi.pushLibrary(deviceId(), items, auth.csrfToken, events);
+        const result = await authApi.pushLibrary(
+          deviceId(),
+          items,
+          auth.csrfToken,
+          events,
+          this.libraryVersion,
+          this.libraryHash || undefined,
+        );
         this.syncError = '';
         return result.serverTime;
       } catch (error) {
@@ -224,6 +272,9 @@ export const useLibraryStore = defineStore('library', {
       if (serverTime === null) return [];
       for (const item of items) this.removePending(item);
       this.syncedAt = serverTime;
+      // The write response advances the server version, but this client has
+      // not applied other devices' changes in that version yet. Keep the old
+      // libraryVersion so the following pull fetches the full snapshot.
       this.persist();
       return items;
     },
@@ -268,9 +319,45 @@ export const useLibraryStore = defineStore('library', {
       if (!auth.isAuthenticated) return;
       // Upload queued changes first: a tombstone or offline edit that just
       // reached the server must not be undone by the snapshot we pull below.
+      // The local version deliberately stays unchanged until the snapshot is
+      // merged, otherwise this client would skip changes made by other devices.
       const flushed = await this.flushPending();
       const flushedKeys = new Set(flushed.map((row) => `${row.kind}:${row.seriesId}`));
-      const result = await authApi.pullLibrary(deviceId(), force ? 0 : this.syncedAt);
+      // The server only returns `unchanged` when both the stored cloud hash
+      // and the locally computed snapshot hash match. That catches local-only
+      // records without special-casing force sync.
+      const localHash = libraryLocalHash(this.favorites, this.history);
+      let result = await authApi.pullLibrary(
+        deviceId(),
+        force ? 0 : this.syncedAt,
+        this.libraryVersion,
+        this.libraryHash || undefined,
+        this.lastServerSeq,
+        localHash,
+      );
+      // A failed upload leaves pending changes; never trust `unchanged` then.
+      if (result.unchanged && this.pendingChanges.length > 0) {
+        result = await authApi.pullLibrary(deviceId(), 0, undefined, undefined, undefined, localHash);
+      }
+      if (result.unchanged) {
+        // Bootstrap the hash cursor even when data is unchanged; otherwise a
+        // fresh client keeps falling back to `version=0` forever.
+        let cursorChanged = false;
+        if (typeof result.hash === 'string' && this.libraryHash !== result.hash) {
+          this.libraryHash = result.hash;
+          cursorChanged = true;
+        }
+        if (typeof result.serverSeq === 'number' && this.lastServerSeq !== result.serverSeq) {
+          this.lastServerSeq = result.serverSeq;
+          cursorChanged = true;
+        }
+        if (typeof result.version === 'number' && this.libraryVersion !== result.version) {
+          this.libraryVersion = result.version;
+          cursorChanged = true;
+        }
+        if (cursorChanged) this.persist();
+        return;
+      }
       const merged = mergeLibrarySnapshots(
         { favorites: this.favorites, history: this.history },
         result.items,
@@ -279,8 +366,11 @@ export const useLibraryStore = defineStore('library', {
       this.favorites = merged.favorites;
       this.history = merged.history;
       this.syncedAt = result.serverTime;
+      if (typeof result.hash === 'string') this.libraryHash = result.hash;
+      if (typeof result.serverSeq === 'number') this.lastServerSeq = result.serverSeq;
+      if (typeof result.version === 'number') this.libraryVersion = result.version;
       this.persist();
-      if (force && merged.missing.length) {
+      if (merged.missing.length) {
         for (const item of merged.missing) this.enqueueChange(item);
         const serverTime = await this.sendChanges(merged.missing);
         if (serverTime !== null) {
@@ -289,6 +379,7 @@ export const useLibraryStore = defineStore('library', {
           this.persist();
         }
       }
+      notifyLibrarySynced();
     },
     toggleFavorite(input: LibraryInput): boolean {
       const index = this.favorites.findIndex((item) => item.seriesId === input.seriesId);

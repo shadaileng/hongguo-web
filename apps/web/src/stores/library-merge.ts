@@ -91,13 +91,23 @@ function preferValue(local: string, cloud: string, localUpdated: number, cloudUp
   return cloudUpdated > localUpdated ? b : a;
 }
 
-/** Merge two versions of the same `kind + seriesId` record without regressing progress. */
-export function mergeLibraryItem(local: LibraryItem, cloud: LibraryItem, cloudUpdatedAt = 0): LibraryItem {
+/**
+ * Merge two versions of the same `kind + seriesId` record without regressing progress.
+ * History uses `addedAt` as the last-watched time, so it must never move backwards.
+ */
+export function mergeLibraryItem(
+  local: LibraryItem,
+  cloud: LibraryItem,
+  cloudUpdatedAt = 0,
+  preferLatestAddedAt = false,
+): LibraryItem {
   const localUpdated = local.updatedAt ?? 0;
   const updatedAt = Math.max(localUpdated, cloudUpdatedAt, cloud.updatedAt ?? 0);
   const localAdded = local.addedAt > 0 ? local.addedAt : Number.MAX_SAFE_INTEGER;
   const cloudAdded = cloud.addedAt > 0 ? cloud.addedAt : Number.MAX_SAFE_INTEGER;
-  const addedAt = Math.min(localAdded, cloudAdded) === Number.MAX_SAFE_INTEGER ? 0 : Math.min(localAdded, cloudAdded);
+  const addedAt = preferLatestAddedAt
+    ? Math.max(local.addedAt ?? 0, cloud.addedAt ?? 0)
+    : Math.min(localAdded, cloudAdded) === Number.MAX_SAFE_INTEGER ? 0 : Math.min(localAdded, cloudAdded);
   const lastEpisodeIndex = Math.max(local.lastEpisodeIndex ?? 0, cloud.lastEpisodeIndex ?? 0);
   const episodeCount = Math.max(local.episodeCount ?? 0, cloud.episodeCount ?? 0);
   const source = preferValue(local.tags[0] ?? '', cloud.tags[0] ?? '', localUpdated, cloudUpdatedAt);
@@ -141,7 +151,9 @@ export function mergeLibrarySnapshots(
     if (!parsed) continue;
     const cloudItem = { ...parsed, ...(row.conflict ? { conflict: true } : {}) };
     cloudKeys.add(key);
-    if (index >= 0) list[index] = mergeLibraryItem(list[index], cloudItem, row.updatedAt);
+    if (index >= 0) {
+      list[index] = mergeLibraryItem(list[index], cloudItem, row.updatedAt, row.kind === 'history');
+    }
     else list.unshift(cloudItem);
   }
 

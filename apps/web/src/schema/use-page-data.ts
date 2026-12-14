@@ -1,9 +1,10 @@
-import { onActivated, onMounted, reactive, watch, type ComputedRef } from 'vue';
+import { onActivated, onMounted, onUnmounted, reactive, watch, type ComputedRef } from 'vue';
 import { useRoute } from 'vue-router';
 import type { PageDataState, PageSchema } from '@hongguo/schema';
 import { pinia } from '../stores/pinia';
 import { useLoadingStore } from '../stores/loading';
 import { useSettingsStore } from '../stores/settings';
+import { LIBRARY_SYNC_EVENT } from '../stores/library';
 import { runDataSource } from './data-sources';
 import {
   errorMessage,
@@ -190,11 +191,20 @@ export function usePageData(
     return runReload(false, forceRefresh);
   };
 
+  /** Cloud library sync finished: refresh pages whose data came from that store. */
+  function onLibrarySync(): void {
+    if (schema.value?.id === 'library') void reload();
+  }
+
   onMounted(() => {
     maybeReload(true);
+    if (typeof window !== 'undefined') window.addEventListener(LIBRARY_SYNC_EVENT, onLibrarySync);
     queueMicrotask(() => {
       initialActivation = false;
     });
+  });
+  onUnmounted(() => {
+    if (typeof window !== 'undefined') window.removeEventListener(LIBRARY_SYNC_EVENT, onLibrarySync);
   });
   // KeepAlive 页面重新激活时先保留旧内容，再按数据源 TTL 静默校验新鲜度。
   // 与 watch 合并到同一个防抖窗口，避免激活瞬间重复取数。

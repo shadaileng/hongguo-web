@@ -2,6 +2,98 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.3] - 2026-12-14
+
+### Fixed
+
+- 修复历史记录合并时 `addedAt` 取最小值，导致另一端的重看记录被旧副本拉回「更早」分组、看起来少一条的问题；历史现在取最近观看时间，收藏仍保留最早加入时间。
+- 双端集成测试补充重看时间收敛场景，全仓测试增至 201/201。
+
+## [0.31.2] - 2026-12-14
+
+### Added
+
+- 新增真正的双浏览器同步集成测试：两个独立 deviceId、独立 localStorage 与共享内存后端，交替验证新增双向传播、删除墓碑同步和 hash 游标收敛。
+- 全仓测试增至 200/200。
+
+## [0.31.1] - 2026-12-14
+
+### Fixed
+
+- 修复新客户端在本地云端 hash 为空时永远发送 `version=0` 且收到 `unchanged` 的问题：`version` / `since` 回退路径现在也携带 `localHash`，服务端在本地分叉时返回全量。
+- `unchanged` 响应即使不更新数据，也会写回 `hash` / `serverSeq` / `version` 游标，避免下次仍走回退路径。
+- 全仓测试增至 199/199。
+
+## [0.31.0] - 2026-12-14
+
+### Added
+
+- 收藏/历史同步新增本地快照 hash：前端用纯 TS MD5 计算 `libraryLocalHash()`，与服务端 `librarySnapshotHash()` 对齐；`GET /api/me/library` 支持 `localHash` 参数。
+- 只有云端 hash 与本地 hash 都一致时才返回 `unchanged`；任一分叉（如服务端内存库重置、某端写入未落盘、本地独有记录）都会返回全量快照并补传本地独有条目。
+- 服务端 hash 排除墓碑行与 payload 写入元数据；移除 `force` 全量特判。
+- 全仓测试增至 198/198（core 63 + schema 16 + signing 69 + web 41 + server 9）。
+
+## [0.30.1] - 2026-12-14
+
+### Fixed
+
+- 修复启动 / 登录 / 手动同步仍走 hash 比对导致一端本地独有记录无法收敛：force 同步现在忽略 `hash` / `version` / `serverSeq`，直接拉取全量快照并补传本地独有条目。
+- `unchanged` 但仍有未上传 `pendingChanges` 时，不再信任该结果，会重新拉全量。
+- 全仓测试增至 195/195。
+
+## [0.30.0] - 2026-12-14
+
+### Added
+
+- 收藏与历史同步升级为四层模型：`contentHash`（MD5 内容摘要）判断状态是否一致，`deviceSeq` 负责本地事件幂等，`serverSeq` 负责服务端事件顺序，`revision` 负责单条记录并发控制。
+- 新增迁移 `005_library_sync_seq`；`GET /api/me/library` 支持 `hash` + `serverSeq` 参数，`POST` 返回 `deviceSeq`、`serverSeq` 与当前 hash，保留 `version` / `since` 回退。
+- 前端新增 `libraryHash` 与 `lastServerSeq`，写入响应不推进状态游标，只有拉取合并后才推进。
+- 全仓测试增至 194/194（core 63 + schema 16 + signing 69 + web 38 + server 8）。
+
+## [0.29.2] - 2026-12-14
+
+### Fixed
+
+- 增加本地版本纪元 `hongguo.library.version-epoch`：旧实现已写入错误 `libraryVersion` 的浏览器在首次加载时重置版本为 0，强制一次全量拉取，避免修复后仍一直收到 `unchanged`。
+- 全仓测试增至 188/188。
+
+## [0.29.1] - 2026-12-14
+
+### Fixed
+
+- 修正全局版本号的推进语义：客户端写入响应不再推进本地 `libraryVersion`，版本只由成功拉取并合并后的快照推进。避免两个浏览器同时基于版本 0 写入后，各自把本地版本跳到服务端最新，导致后续拉取返回 `unchanged` 并永久跳过对方变更。
+- 补双端同时写入的回归测试；全仓测试增至 187/187。
+
+## [0.29.0] - 2026-12-14
+
+### Added
+
+- 收藏与历史同步新增用户级全局库版本号：新增迁移 `004_library_versions`、`user_library_state` 状态表和单条记录 `revision`。
+- `GET /api/me/library` 支持 `version` 参数；版本一致时返回 `unchanged: true` 与空数据，客户端跳过合并、持久化和页面重载；版本不同时返回最新全量快照和新版本。
+- `POST /api/me/library` 在单事务中递增全局版本并返回新版本，重复事件不递增；不带 `version` 的旧请求继续按 `since` 时间戳工作。
+- 全仓测试增至 186/186（core 63 + schema 16 + signing 69 + web 34 + server 4）。
+
+## [0.28.3] - 2026-12-14
+
+### Fixed
+
+- 云同步完成后发出 `hongguo:library-synced` 事件，资料库页面主动重新取数。结合实时 getter，进一步覆盖旧页面快照或 Vite HMR 状态滞留导致新增/删除记录不显示的问题。
+- 补充事件通知回归测试。
+
+## [0.28.2] - 2026-12-14
+
+### Fixed
+
+- 修复后台同步完成后「我的」页不自动刷新：`library.read` 原先返回静态数组快照，登录自举在页面取数之后才完成云端拉取，导致另一浏览器刷新时仍显示旧记录。现在返回实时 getter，Pinia store 更新后页面直接显示新增/删除记录，无需再次切换 tab。
+- 新增数据源响应式回归测试；全仓测试增至 184/184。
+
+## [0.28.1] - 2026-12-14
+
+### Fixed
+
+- 修复多端删除复活：服务端全量拉取（`since=0`）原先过滤了 `deleted_at` 墓碑，另一浏览器刷新时看不到删除，强制同步又把本地旧记录补传回云端。现在全量拉取返回墓碑，客户端可直接应用删除，不再复活已删记录。
+- 补服务端与前端回归测试：全量拉取包含墓碑；收到墓碑后本地旧记录被删除且不会补传。全仓测试增至 183/183。
+
 ## [0.28.0] - 2026-12-13
 
 ### Added

@@ -42,7 +42,7 @@ test('云端与本地条目取并集，不受 100/30 上限截断', () => {
   assert.equal(merged.history[0]?.seriesId, 'cloud-history');
 });
 
-test('同一条目字段级合并：进度取最大、加入时间取最早、非空封面保留', () => {
+test('历史字段级合并：进度取最大、最近观看时间取最新、非空封面保留', () => {
   const merged = mergeLibrarySnapshots(
     {
       favorites: [],
@@ -55,10 +55,19 @@ test('同一条目字段级合并：进度取最大、加入时间取最早、�
   );
   const result = merged.history[0];
   assert.equal(result?.lastEpisodeIndex, 12, '观看进度不倒退');
-  assert.equal(result?.addedAt, 100);
+  assert.equal(result?.addedAt, 300, '历史记录不能因另一端旧副本回到更早分组');
   assert.equal(result?.episodeCount, 30);
   assert.equal(result?.cover, 'new-cover');
   assert.equal(result?.conflict, true);
+});
+
+test('收藏字段级合并仍保留最早加入时间', () => {
+  const merged = mergeLibrarySnapshots(
+    { favorites: [item('fav-1', { addedAt: 300 })], history: [] },
+    [row('fav-1', { title: 'fav-1', addedAt: 100 }, { kind: 'favorite' })],
+    new Set(),
+  );
+  assert.equal(merged.favorites[0]?.addedAt, 100);
 });
 
 test('墓碑删除本地条目，但本次已上行的同键变更不被复活', () => {

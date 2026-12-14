@@ -281,8 +281,8 @@ export const dataSources: DataSourceRegistry = {
     const display = (items: LibraryItem[], limit: number) => sortForDisplay(items).slice(0, limit).map(withSource);
     return {
       activeTab,
-      favorites: { items: display(library.favorites, 100) },
-      history: { items: display(library.history, 30) },
+      get favorites() { return { items: display(library.favorites, 100) }; },
+      get history() { return { items: display(library.history, 30) }; },
     };
   },
 
@@ -334,8 +334,8 @@ export const dataSources: DataSourceRegistry = {
     const display = (items: LibraryItem[], limit: number) => sortForDisplay(items).slice(0, limit).map(withSource);
     return {
       activeTab,
-      favorites: { items: display(library.favorites, 100) },
-      history: { items: display(library.history, 30) },
+      get favorites() { return { items: display(library.favorites, 100) }; },
+      get history() { return { items: display(library.history, 30) }; },
     };
   },
 

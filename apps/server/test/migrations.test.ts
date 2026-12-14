@@ -16,8 +16,10 @@ test('user store applies migrations once and remains idempotent', async () => {
       '001_create_user_tables',
       '002_create_user_indexes',
       '003_library_events_and_versions',
+      '004_library_versions',
+      '005_library_sync_seq',
     ]);
-    assert.equal((await first.migrationStatus()).current, '003_library_events_and_versions');
+    assert.equal((await first.migrationStatus()).current, '005_library_sync_seq');
     assert.deepEqual((await first.migrationStatus()).pending, []);
 
     const user = first.createUser('migrate-user', 'hash', 'salt');
@@ -26,7 +28,7 @@ test('user store applies migrations once and remains idempotent', async () => {
     const second = await createUserStore(file);
     assert.deepEqual(await second.applyPendingMigrations(), {
       applied: [],
-      skipped: ['001_create_user_tables', '002_create_user_indexes', '003_library_events_and_versions'],
+      skipped: ['001_create_user_tables', '002_create_user_indexes', '003_library_events_and_versions', '004_library_versions', '005_library_sync_seq'],
     });
     assert.equal(second.findUserByUsername('migrate-user')?.id, user.id);
     second.close();

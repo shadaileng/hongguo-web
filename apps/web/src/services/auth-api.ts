@@ -35,11 +35,16 @@ export interface LibraryEventInput {
 
 export interface LibraryEventRow extends LibraryEventInput {
   deviceId: string;
+  serverSeq: number;
   op: 'upsert' | 'delete';
   serverTime: number;
 }
 
 export interface LibraryPullResponse {
+  unchanged?: boolean;
+  hash?: string;
+  serverSeq?: number;
+  version?: number;
   items: Array<{
     kind: 'favorite' | 'history';
     seriesId: string;
@@ -113,16 +118,44 @@ export const authApi = {
   totpDisable(csrfToken: string): Promise<{ ok: boolean }> {
     return post('/auth/totp/disable', {}, csrfToken);
   },
-  pullLibrary(deviceId: string, since = 0): Promise<LibraryPullResponse> {
-    return request(`/me/library?deviceId=${encodeURIComponent(deviceId)}&since=${since}&events=1`);
+  pullLibrary(
+    deviceId: string,
+    since = 0,
+    version?: number,
+    hash?: string,
+    serverSeq?: number,
+    localHash?: string,
+  ): Promise<LibraryPullResponse> {
+    const parts = [`deviceId=${encodeURIComponent(deviceId)}`];
+    if (hash) {
+      parts.push(`hash=${encodeURIComponent(hash)}`);
+      if (serverSeq !== undefined) parts.push(`serverSeq=${serverSeq}`);
+    } else if (version !== undefined) {
+      parts.push(`version=${encodeURIComponent(String(version))}`);
+    } else {
+      parts.push(`since=${since}`, 'events=1');
+    }
+    if (localHash) parts.push(`localHash=${encodeURIComponent(localHash)}`);
+    return request(`/me/library?${parts.join('&')}`);
   },
   pushLibrary(
     deviceId: string,
     items: LibrarySyncItem[],
     csrfToken: string,
     events: LibraryEventInput[] = [],
-  ): Promise<{ ok: boolean; count: number; events: number; serverTime: number }> {
-    return post('/me/library', { deviceId, items, events }, csrfToken);
+    baseVersion?: number,
+    baseHash?: string,
+  ): Promise<{
+    ok: boolean;
+    count: number;
+    events: number;
+    version: number;
+    deviceSeq?: number;
+    serverSeq?: number;
+    hash?: string;
+    serverTime: number;
+  }> {
+    return post('/me/library', { deviceId, items, events, baseVersion, baseHash }, csrfToken);
   },
   adminUsers(): Promise<{ items: AuthUser[] }> {
     return request('/admin/users');

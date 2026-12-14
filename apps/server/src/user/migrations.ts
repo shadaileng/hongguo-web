@@ -84,4 +84,22 @@ export const USER_MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS library_versions_item_idx ON library_item_versions(user_id, kind, series_id, updated_at);
     `,
   },
+  {
+    id: '004_library_versions',
+    sql: `
+      CREATE TABLE IF NOT EXISTS user_library_state (
+        user_id TEXT PRIMARY KEY,
+        version INTEGER NOT NULL DEFAULT 0
+      );
+      ALTER TABLE user_library_items ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+    `,
+  },
+  {
+    id: '005_library_sync_seq',
+    sql: `
+      ALTER TABLE user_library_state ADD COLUMN server_seq INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE user_library_events ADD COLUMN server_seq INTEGER NOT NULL DEFAULT 0;
+      CREATE INDEX IF NOT EXISTS library_events_server_seq_idx ON user_library_events(user_id, server_seq);
+    `,
+  },
 ];

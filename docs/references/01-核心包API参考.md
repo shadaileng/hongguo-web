@@ -5,7 +5,7 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.25 |
+> | 文档版本 | v1.0.29 |
 > | 文档状态 | 🚧 进行中 |
 > | 最后更新 | 2026-12-13 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
@@ -14,6 +14,10 @@
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-14 | v1.0.29 | §11.8 `localHash` 覆盖 `version`/`since` 回退路径；`unchanged` 响应写回云端游标（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
+> | 2026-12-14 | v1.0.28 | §11.8 `/api/me/library` 增加 `localHash` 参数，只有云端 hash 与本地快照 hash 都一致才返回 `unchanged`（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
+> | 2026-12-14 | v1.0.27 | §11.8 `/api/me/library` 增加 `hash` + `serverSeq` 拉取、`baseHash` 上行与 `deviceSeq` 响应；保留 `version`/`since` 回退（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
+> | 2026-12-14 | v1.0.26 | §11.8 `/api/me/library` 增加全局 `version` 参数与 `unchanged` 响应，POST 返回递增后的 `version`，条目带 `revision`（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
 > | 2026-12-13 | v1.0.25 | §11.8 `/api/me/library` 增加 `events=1` 增量拉取与 `events[].seq` 幂等写入，冲突条目返回 `conflict`（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
 > | 2026-12-08 | v1.0.24 | §9.3 新增 `admin-delete-user` 动作；§11.8 新增 `DELETE /api/admin/users/:id`（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
 > | 2026-12-08 | v1.0.23 | §9.3 动作类型新增 `register`，对齐独立注册页（[21 号方案](../plans/21-用户模块与多端同步方案.md)） |
@@ -597,8 +601,8 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | POST | `/api/auth/totp/setup` | — | `{ secret, uri }` |
 | POST | `/api/auth/totp/enable` | `{ code }` | `{ ok: true }` |
 | POST | `/api/auth/totp/disable` | — | `{ ok: true }` |
-| GET | `/api/me/library` | `since`、`deviceId`、`events=1` | `{ items, events, serverTime }` |
-| POST | `/api/me/library` | `{ deviceId, items, events }` | `{ ok, count, events, serverTime }` |
+| GET | `/api/me/library` | `hash`、`localHash`、`serverSeq`、`version`、`since`、`deviceId` | `{ unchanged, hash, serverSeq, version, items, events, serverTime }` |
+| POST | `/api/me/library` | `{ deviceId, items, events, baseHash }` | `{ ok, deviceSeq, serverSeq, hash, version, serverTime }` |
 | GET | `/api/admin/users` | — | `{ items }` |
 | DELETE | `/api/admin/users/:id` | `id` + CSRF | `{ ok: true }` |
 | GET | `/api/admin/migrations` | — | `{ current, applied, pending }` |
@@ -606,7 +610,7 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | GET | `/api/admin/users/:id/library` | `id` | `{ items }` |
 | DELETE | `/api/admin/users/:id/library/:kind/:seriesId` | `id`、`kind`、`seriesId` + CSRF | `{ ok: true }` |
 
-`user` 形如 `{ id, username, role: 'user' | 'admin', totpEnabled }`。`items` 中的 `kind` 为 `favorite` / `history`，`payload` 为 JSON 字符串，`deletedAt` 非 `null` 表示墓碑删除；`conflict: true` 表示短窗口内存在多端不同版本。`events` 元素形如 `{ seq, kind, seriesId, payload, deletedAt, clientUpdatedAt }`，服务端按 `(deviceId, seq)` 幂等去重并保留多版本。首个注册用户自动成为 `admin`。详见 [用户模块与多端同步方案](../plans/21-用户模块与多端同步方案.md) 与 [收藏历史同步不丢失方案](../plans/25-收藏历史同步不丢失方案.md)。
+`user` 形如 `{ id, username, role: 'user' | 'admin', totpEnabled }`。`items` 中的 `kind` 为 `favorite` / `history`，`payload` 为 JSON 字符串，`deletedAt` 非 `null` 表示墓碑删除；`conflict: true` 表示短窗口内存在多端不同版本，`revision` 为该条记录的单调递增修订号。`hash` 为规范化快照的 MD5 内容摘要；`localHash` 为客户端自己计算的本地快照 hash。只有两者都与服务端 `currentHash` 一致时才返回 `unchanged: true` 和空 `items`；任一不同则返回全量最新快照和新 hash，覆盖本地分叉。`serverSeq` 为按用户递增的事件序号，可用于后续事件增量拉取；`deviceSeq` 为本地设备的幂等序号。不带 `hash` 的请求继续按 `version` 或 `since` 回退。`events` 元素形如 `{ seq, serverSeq, kind, seriesId, payload, deletedAt, clientUpdatedAt }`，服务端按 `(deviceId, seq)` 幂等去重并保留多版本。首个注册用户自动成为 `admin`。详见 [用户模块与多端同步方案](../plans/21-用户模块与多端同步方案.md) 与 [收藏历史同步不丢失方案](../plans/25-收藏历史同步不丢失方案.md)。
 
 ## 12. 上游契约
 
