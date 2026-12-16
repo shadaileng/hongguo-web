@@ -17,7 +17,7 @@ packages/core       @hongguo/core        框架无关的解析核心（端口 + 
 packages/schema     @hongguo/schema       12 份页面 Schema、动作、节点注册表、版本校验
 packages/signing    @hongguo/signing      Node-only 设备注册、V5 签名、解密与媒体代理
 packages/client     @hongguo/client       浏览器/BFF REST 客户端（BffClient）
-apps/server         @hongguo/server       Express BFF（/api/*，缓存 / 限流 / SSRF 防护）
+apps/server         @hongguo/server       Express BFF（/api/*，缓存 / 限流 / SSRF 防护；`src/community/` 为独立社区模块）
 apps/web            @hongguo/web          Vue 3 + Vite + Pinia + Tailwind 前端
 services/python-decoder                   Python SDK 解码 sidecar（stdio JSON 行，不监听端口）
 scripts                                   启动/停止/检查/验收脚本（.mjs）
@@ -80,7 +80,8 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
   - 基础设施：`/api/health`、`/api/config`、`/api/schemas`、`/api/media/:token`（Range 解密代理，先于限流注册）
   - 数据路由：`/api/catalog`、`/api/search`、`/api/detail/:seriesId`、`/api/new-releases`、`/api/suggest`、`/api/series/search`、`/api/series/sequels/:seriesId`、`/api/series/plan/:seriesId`、`POST /api/series/related`、`/api/play`
   - 数据路由挂 `Cache-Control: public, max-age=30, stale-while-revalidate=300`；ETag 中间件对 JSON 生成 SHA-1 强 ETag，`If-None-Match` 命中返回 304。
-  - 私有路由：`/api/auth/*`（注册、密码/TOTP 登录、TOTP 绑定、登出、当前用户）、`/api/me/library`、`/api/admin/users`、`DELETE /api/admin/users/:id`、`/api/admin/migrations`、`POST /api/admin/migrations/run`、`/api/admin/users/:id/library`，统一 `no-store`、跳过 ETag、会话 + CSRF 保护。
+  - 社区路由（独立模块，默认关闭）：`/.well-known/hongguo-node`、`/api/community/nodeinfo|instances|peers|ingest|feed`；私有共享设置 `/api/me/community-share/*` 走会话 + CSRF + `no-store`。社区模块不 import `user/`，只经 `community-bridge.ts` 获取身份与收藏/历史只读流。
+- 私有路由：`/api/auth/*`（注册、密码/TOTP 登录、TOTP 绑定、登出、当前用户）、`/api/me/library`、`/api/admin/users`、`DELETE /api/admin/users/:id`、`/api/admin/migrations`、`POST /api/admin/migrations/run`、`/api/admin/users/:id/library`，统一 `no-store`、跳过 ETag、会话 + CSRF 保护。
   - 用户库 Schema 由 `umzug` 调度：`apps/server/src/migrations.ts` 提供基于 `schema_migrations` 的自定义存储与单事务包装，启动时按 ID 升序执行 `apps/server/src/user/migrations.ts`；失败回滚并抛出带 `migrationId` 的 `MigrationError`。
 - 播放取源顺序：**Python SDK 解码 → V5 签名路由 → 公开 fallback**；SDK 关闭时退回 V5 优先。成功结果缓存 45 秒（key `vid|quality`，LRU 64），任一失败自动降级，不抛 5xx。
 - 搜索链路：官网公开搜索失败 → App 签名搜索；两者皆失败才抛错。近期上新失败返回 `[]`。
@@ -95,7 +96,7 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 
 ## 5. 配置与环境变量
 
-- 仓库**不读取 `.env` 文件**（没有 dotenv）；`.env` / `.env.example` 只供 compose 插值与人工参考，改文件不会改变运行行为。
+- BFF 启动时加载 `.env`（内置轻量解析，无 dotenv 依赖）：从当前目录向上逐级查找，直到 `pnpm-workspace.yaml` 所在工作区根；**显式 `process.env` 优先，`.env` 仅填充缺失键**。Docker/ModelScope 仍以注入的环境变量/Secrets 为准；Vite 侧 `VITE_*` 仍由 Vite 自身加载。
 - `apps/server/src/index.ts` 与 `app.ts` 读取：
   - `PORT` = `8787`、`HOST` = `0.0.0.0`、`ALLOWED_ORIGINS` = 空（逗号分隔）
   - `CACHE_DB` = 空（内存缓存；非空则 SQLite）；`USER_DB` 默认 `/data/user.sqlite`（Docker）或 `data/user.sqlite`（本地），存用户与收藏/历史
@@ -103,6 +104,7 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
   - `SIGNED_PLAYBACK_ENABLED` / `PYTHON_DECODER_ENABLED` / `PLAY_RETRY_ENABLED` 默认 `true`，仅显式 `0`/`false` 关闭（`PLAY_RETRY_ENABLED` 控制播放链路全部失败后的整链重试）
   - `LOG_LEVEL` = `info`（`debug`/`info`/`warn`/`error`，ISO 时间戳）
   - `PYTHON_BIN` = 未设则 `python`；`PYTHON_DECODER_CACHE_DIR` 见 4.4
+- 社区：`COMMUNITY_ENABLED` 默认 `false`；`COMMUNITY_DB` 默认 `/data/community.sqlite` 或 `data/community.sqlite`；`COMMUNITY_SEEDS` 逗号分隔 HTTPS 种子（默认空）；`COMMUNITY_BASE_URL` 对外 HTTPS 地址；`COMMUNITY_INSTANCE_ID` 可选。前四项只在首次启动作为默认值，之后由 `community.sqlite` 持久化并在管理员后台热更新；`AUTH_SECRET` 仍由环境变量/Secrets 提供，用户级共享私钥用它加密，未配置时共享不可用。
 - Web：`VITE_API_BASE` 默认空字符串（相对路径 / 同源）；设置页 `apiBase` 可覆盖。
 - Docker：额外有 `HOST_PORT`、`IMAGE_TAG`、`TZ`、`APT_MIRROR`、`PIP_MIRROR`；数据落在 `hongguo-data` 卷（`/data/cache.sqlite`、`/data/python-decoder`）。
 - ModelScope：创空间固定 `7860`，数据落 `/mnt/workspace`（`cache.sqlite`、`user.sqlite`、`python-decoder`）；`AUTH_SECRET` 等敏感项经 Secrets API 注入，配置模板见 `.env.modelscope.example`（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）。
@@ -154,6 +156,7 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 - 真实剧集 `7711182077240036377` 第 1/6/100/311 集均可解析 1080p HEVC 并经媒体代理解密播放。
 - 清晰度档位 `auto/1080p/720p/540p/480p/360p` 已贯通到取源参数且不静默降级；播放中无缝切换仍属待完善。
 - 自建用户模块（账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台）已纳入范围；上游账号、付费、DRM 绕过仍不在范围内。详见 `docs/plans/21-用户模块与多端同步方案.md` 与 `docs/references/02-原项目移植进度跟踪.md`。
+- 社区模块（[26 号方案](./docs/plans/26-社区发现与共享模块方案.md)）默认关闭：多种子 HTTPS Gossip 发现 + 用户授权发布收藏/历史；社区身份为 `instanceId + subjectId`，不含原始用户名；不提供跨实例 SQLite 查询。
 
 ## 8. 排障入口
 
@@ -175,8 +178,8 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 
 ## 9. 当前状态快照（2026-12-11）
 
-- 版本 `0.26.0`，Schema `1.6.0`，文档版本关联 v1.101.0。
-- 测试 **171/171**（core 63 + schema 16 + signing 69 + server 4 + web 19，构建后）。
+- 版本 `0.33.0`，Schema `1.7.0`，文档版本关联 v1.121.0。
+- 测试 **209/209**（core 65 + schema 17 + signing 69 + server 13 + web 45，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
-- 已完成：12 页 Schema 路由（含独立注册页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测、ModelScope 创空间部署产物（7860 / Secrets / `/mnt/workspace`）。
-- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认、ModelScope 线上部署与验收待执行（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）。
+- 已完成：13 页 Schema 路由（含独立注册页与社区页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测、ModelScope 创空间部署产物（7860 / Secrets / `/mnt/workspace`）、独立社区模块与用户授权发布/撤销。
+- 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认、ModelScope 线上部署与验收待执行（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）、社区线上种子配置与双实例公网发现验收待执行（[26 号方案](./docs/plans/26-社区发现与共享模块方案.md)）。

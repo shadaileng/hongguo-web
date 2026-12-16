@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import type { DramaDetail } from '@hongguo/core';
+import { createPinia, setActivePinia } from 'pinia';
 import test from 'node:test';
-import { reconcileDetail } from '../src/stores/detail.ts';
+import { reconcileDetail, useDetailStore } from '../src/stores/detail.ts';
 
 function detail(count: number, fallback?: string): DramaDetail {
   return {
@@ -45,6 +46,23 @@ test('上游恢复后的完整列表正常替换旧缓存', () => {
 
   assert.equal(result.keptFullList, false);
   assert.equal(result.detail, restored);
+});
+
+test('peek 返回过期缓存并按来源与剧集隔离', () => {
+  setActivePinia(createPinia());
+  const store = useDetailStore();
+  const cached = detail(311);
+  store.entries['hongguo:7700000000000000001'] = {
+    detail: cached,
+    loading: false,
+    error: 'UPSTREAM',
+    loadedAt: 0,
+  };
+
+  assert.deepEqual(store.peek('7700000000000000001'), cached);
+  assert.equal(store.peek('7700000000000000001', 'dramabox'), null);
+  assert.equal(store.peek('7700000000000000002'), null);
+  assert.equal(store.peek(''), null);
 });
 
 test('不同剧集的旧集数不会被复用', () => {

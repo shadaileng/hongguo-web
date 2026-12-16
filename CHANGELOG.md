@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.0] - 2026-12-16
+
+### Added
+
+- BFF 启动时不依赖 `dotenv` 加载 `.env`：从当前目录向上逐级查找至工作区根，显式环境变量始终优先，配置文件仅填充缺失键；本地 `.env` 中的 `AUTH_SECRET` 现在可直接启用 TOTP，全仓测试增至 209/209。
+
+## [0.32.1] - 2026-12-16
+
+### Added
+
+- 社区配置改为「环境变量首次默认值 + `community.sqlite` 持久化 + 管理员后台热更新」模式；修改开关、种子、对外地址与定时任务间隔后立即生效，无需重启。
+
+### Fixed
+
+- 修复数据中心 IP 命中官网风控页导致 `/api/detail/:seriesId` 返回 502、历史进详情「获取分集失败」的问题：官网两候选均失败后改用签名 App 分集列表构造详情。
+- 修复自动连播因详情刷新失败反复弹出「当前分集信息不可用」的问题：刷新失败时复用会话内已缓存的分集列表。全仓测试增至 206/206。
+
+## [0.32.0] - 2026-12-16
+
+### Added
+
+- 新增与用户模块解耦的社区模块：多种子 HTTPS Gossip 实例发现、NodeInfo 风格元数据、`community.sqlite` 独立存储、Ed25519 签名记录、用户授权的收藏/历史发布、撤销与防重放。
+- 新增社区页 `/community` 与账号页共享开关：用户可独立决定是否共享收藏/历史、设置社区昵称并撤销授权；`SCHEMA_VERSION` 升至 1.7.0。
+- 新增服务端社区模块集成测试与社区页 Schema 测试，全仓测试增至 203/203。
+
 ## [0.31.3] - 2026-12-14
 
 ### Fixed

@@ -382,7 +382,7 @@ test('library page shows favorites and history as tabbed timelines', () => {
 });
 
 test('user module pages register login, TOTP and admin actions', () => {
-  assert.deepEqual(pageSchemas.slice(-4).map((page) => page.id), ['login', 'register', 'account', 'admin']);
+  assert.deepEqual(pageSchemas.slice(-5).map((page) => page.id), ['login', 'register', 'account', 'admin', 'community']);
 
   const register = pageSchemas.find((page) => page.id === 'register');
   assert.ok(register, 'register page exists');
@@ -414,4 +414,26 @@ test('user module pages register login, TOTP and admin actions', () => {
   assert.ok(adminJson.includes('"type":"admin-remove"'), 'admin remove action exists');
   assert.ok(adminJson.includes('"type":"run-migrations"'), 'migration action exists');
   assert.ok(adminJson.includes('"type":"admin-delete-user"'), 'admin delete user action exists');
+});
+
+test('community page registers discovery, feed and consent actions', () => {
+  const community = pageSchemas.find((page) => page.id === 'community');
+  assert.ok(community, 'community page exists');
+  assert.deepEqual(community.data.map((item) => item.source), ['community.instances', 'community.feed']);
+
+  const layout = JSON.stringify(community.layout);
+  assert.ok(layout.includes('"type":"data-table"'), 'community tables exist');
+  assert.ok(layout.includes('$data.instances.items'), 'instance data is bound');
+  assert.ok(layout.includes('$data.feed.items'), 'feed data is bound');
+
+  const account = pageSchemas.find((page) => page.id === 'account');
+  assert.ok(account, 'account page exists');
+  const accountLayout = JSON.stringify(account.layout);
+  assert.ok(accountLayout.includes('"type":"community-consent"'), 'consent action exists');
+  assert.ok(accountLayout.includes('"type":"community-revoke"'), 'revoke action exists');
+
+  const admin = pageSchemas.find((page) => page.id === 'admin');
+  assert.ok(admin, 'admin page exists');
+  assert.ok(admin.data.some((item) => item.source === 'admin.community'), 'admin community source exists');
+  assert.ok(JSON.stringify(admin.layout).includes('"type":"save-community-config"'), 'config action exists');
 });

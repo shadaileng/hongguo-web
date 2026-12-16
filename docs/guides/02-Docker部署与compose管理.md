@@ -5,15 +5,17 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.4.2 |
+> | 文档版本 | v1.5.1 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-11 |
-> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、运维与排障、国内软件源加速、ModelScope 创空间部署 |
+> | 最后更新 | 2026-12-15 |
+> | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、社区模块持久化、运维与排障、国内软件源加速、ModelScope 创空间部署 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-16 | v1.5.1 | 说明社区配置为首次默认值 + 持久化 + 管理员热更新（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
+> | 2026-12-15 | v1.5.0 | 新增社区模块环境变量与 `community.sqlite` 持久化说明（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-11 | v1.4.2 | §11.5 补充首次创建空间后 `git push` 非快进拒绝的原因与自动恢复行为（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-11 | v1.4.1 | §11.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
 > | 2026-12-11 | v1.4.0 | 新增 ModelScope 创空间部署章节：7860 端口、Secrets、`/mnt/workspace`、发布脚本与离线自检（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
@@ -114,6 +116,8 @@ docker compose build --no-cache  # 依赖或基础镜像变更后的干净重建
 
 Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-默认值}` 的插值结果。
 
+社区模块的 `COMMUNITY_ENABLED` / `COMMUNITY_SEEDS` / `COMMUNITY_BASE_URL` / 间隔等变量**只在首次启动时作为默认值**，之后写入 `/data/community.sqlite`，可由管理员在 `/admin` 页「社区配置」区块直接修改并立即生效，无需重建容器。`AUTH_SECRET` 仍需通过环境变量或 Secrets 提供。
+
 | 变量 | 默认值 | 说明 |
 |:-----|:-------|:-----|
 | `HOST_PORT` | `8787` | 宿主机端口，映射到容器内固定 8787 |
@@ -124,7 +128,11 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `PYTHON_DECODER_ENABLED` | `true` | Python SDK 解码 sidecar；`false`/`0` 关闭后只走公开/V5 兜底 |
 | `AUTH_ENABLED` | `true` | 用户模块总开关；`false`/`0` 关闭登录、同步与管理员接口 |
 | `ALLOW_REGISTRATION` | `true` | 是否允许公开注册；首个注册用户自动成为管理员 |
-| `AUTH_SECRET` | 空 | TOTP 密钥加密主密钥；留空时仅提供账号密码登录，TOTP 绑定不可用 |
+| `AUTH_SECRET` | 空 | TOTP 密钥加密主密钥；留空时仅提供账号密码登录，TOTP 绑定不可用；社区共享的私钥加密也依赖它 |
+| `COMMUNITY_ENABLED` | `false` | 社区模块总开关；`true`/`1` 开启实例发现与授权发布 |
+| `COMMUNITY_SEEDS` | 空 | 逗号分隔 HTTPS 种子地址，例如 `https://a.ms.show,https://b.example.com` |
+| `COMMUNITY_BASE_URL` | 空 | 当前实例对外可访问的 HTTPS 地址；用于向其他 peer 宣告自己 |
+| `COMMUNITY_INSTANCE_ID` | 空 | 可选；留空时首次启动生成并持久化 UUID |
 
 容器内固定的变量（一般不需要改）：
 
@@ -134,6 +142,7 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `HOST` | `0.0.0.0` |
 | `CACHE_DB` | `/data/cache.sqlite` |
 | `USER_DB` | `/data/user.sqlite` |
+| `COMMUNITY_DB` | `/data/community.sqlite` |
 | `PYTHON_DECODER_CACHE_DIR` | `/data/python-decoder` |
 | `PYTHON_BIN` | `/opt/python-decoder/bin/python` |
 | `PYTHONDONTWRITEBYTECODE` | `1` |
@@ -148,6 +157,7 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 |:-----|:-----|
 | `/data/cache.sqlite` | BFF 的 `CACHE_DB`：目录/详情/播放结果的短 TTL 缓存 |
 | `/data/user.sqlite` | BFF 的 `USER_DB`：用户、会话、收藏与历史、`schema_migrations` 版本表；密码为加盐哈希，TOTP 密钥加密后落库。升级时保留该文件由 BFF 自动迁移 |
+| `/data/community.sqlite` | BFF 的 `COMMUNITY_DB`：社区模块独立的 peer、授权、游标与签名记录；与用户库物理隔离，删除后社区状态需重新同步 |
 | `/data/python-decoder/device.json` | 匿名设备注册结果（Python sidecar 复用，避免每次重建都重新注册） |
 | `/data/python-decoder/` 其他文件 | 官方 SDK 材料缓存（`.so` / config，按 hash 校验） |
 
@@ -288,6 +298,7 @@ pnpm run deploy:modelscope                # 正式发布
 | 数据目录 | `/data`（`hongguo-data` 卷） | `/mnt/workspace`（重启持久，转移/重命名会丢） |
 | 缓存库 | `/data/cache.sqlite` | `/mnt/workspace/cache.sqlite` |
 | 用户库 | `/data/user.sqlite` | `/mnt/workspace/user.sqlite` |
+| 社区库 | `/data/community.sqlite` | `/mnt/workspace/community.sqlite` |
 | SDK 材料 | `/data/python-decoder` | `/mnt/workspace/python-decoder` |
 
 脚本不会把 `.so` / config 材料写入创空间仓库或镜像；可设置 `HONGGUO_SDK_ASSETS_DIR` 让脚本仅做 SHA256 预检，再按 [§5.1](#51-预置-sdk-材料推荐) 的方式把材料放进持久目录。缺失时播放自动降级为公开/V5 片源。
@@ -297,7 +308,7 @@ pnpm run deploy:modelscope                # 正式发布
 Docker 类型创空间不读取 `ms_deploy.json` 的 `environment_variables`，脚本通过 `POST /openapi/v1/studios/{owner}/{studio}/secrets` 注入：
 
 - 必填：`AUTH_SECRET`（TOTP 密钥加密主密钥）。
-- 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`。
+- 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`、`COMMUNITY_ENABLED`、`COMMUNITY_SEEDS`、`COMMUNITY_BASE_URL`、`COMMUNITY_INSTANCE_ID`。
 
 生成 `AUTH_SECRET`（256 位随机值）：
 

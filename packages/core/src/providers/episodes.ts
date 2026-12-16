@@ -199,6 +199,39 @@ export function mergeEpisodeList(
 }
 
 /**
+ * Builds a detail entirely from the signed App list. Used when the public
+ * player/detail page is unreachable (e.g. a datacenter IP served the upstream
+ * anti-bot challenge) so history and autoplay still have an episode list.
+ */
+export function detailFromEpisodeList(snapshot: EpisodeListSnapshot): DramaDetail {
+  const episodes: Episode[] = snapshot.episodes.map((entry) => ({
+    vid: entry.vid,
+    index: entry.index,
+    title: entry.title || `第 ${entry.index} 集`,
+    seriesId: snapshot.seriesId,
+    seriesTitle: snapshot.title,
+    cover: entry.cover || snapshot.cover,
+    webAvailable: false,
+    locked: entry.locked,
+  }));
+  const total = episodes.length;
+  return {
+    seriesId: snapshot.seriesId,
+    title: snapshot.title || '未命名短剧',
+    cover: snapshot.cover,
+    intro: snapshot.intro,
+    tags: [],
+    episodeLabel: '',
+    announcedTotal: total,
+    total,
+    webAccessibleEpisodes: 0,
+    episodes,
+    source: 'app',
+    episodeListFallback: '官网详情页暂不可用，当前显示官方 App 分集列表',
+  };
+}
+
+/**
  * Resolves the numeric App vid for a public token vid. Returns null when the
  * episode is unknown or no numeric alias exists.
  */

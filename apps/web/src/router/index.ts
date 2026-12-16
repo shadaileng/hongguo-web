@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/register', name: 'register', component: SchemaPage, props: { schemaId: 'register' } },
     { path: '/account', name: 'account', component: SchemaPage, props: { schemaId: 'account' } },
     { path: '/admin', name: 'admin', component: SchemaPage, props: { schemaId: 'admin' } },
+    { path: '/community', name: 'community', component: SchemaPage, props: { schemaId: 'community' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior(_to, _from, savedPosition) {

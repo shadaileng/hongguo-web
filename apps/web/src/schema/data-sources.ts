@@ -326,6 +326,47 @@ export const dataSources: DataSourceRegistry = {
     };
   },
 
+  'community.instances': async () => {
+    try {
+      const result = await authApi.communityInstances();
+      return {
+        self: result.self,
+        items: result.items.map((item) => ({
+          ...item,
+          lastSeen: item.lastSeen ? new Date(item.lastSeen).toLocaleString() : '',
+        })),
+      };
+    } catch {
+      return { self: null, items: [] };
+    }
+  },
+
+  'community.feed': async (params: Record<string, unknown>) => {
+    const dataset = String(params.dataset ?? '').trim();
+    const limit = number(params.limit, 50);
+    try {
+      return await authApi.communityFeed(dataset || undefined, limit);
+    } catch {
+      return { items: [] };
+    }
+  },
+
+  'community.shareSettings': async () => {
+    const auth = useAuthStore(pinia);
+    const unavailable = { available: false, enabled: false, alias: '', favoriteEnabled: false, historyEnabled: false, items: [] };
+    if (!auth.isAuthenticated) return unavailable;
+    try {
+      const settings = await authApi.communityShare(auth.csrfToken);
+      return {
+        ...settings,
+        favoriteEnabled: settings.items.some((item) => item.dataset === 'library.favorite' && item.enabled),
+        historyEnabled: settings.items.some((item) => item.dataset === 'library.history' && item.enabled),
+      };
+    } catch {
+      return unavailable;
+    }
+  },
+
   'user.library.read': async (params: Record<string, unknown>) => {
     const library = useLibraryStore(pinia);
     const requested = typeof params.tab === 'string' ? params.tab : '';
@@ -378,6 +419,25 @@ export const dataSources: DataSourceRegistry = {
         currentUserId: '',
         migrations: { current: '', applied: [], pending: [] },
         library: { favorites: [], history: [] },
+      };
+    }
+  },
+
+  'admin.community': async () => {
+    const auth = useAuthStore(pinia);
+    if (!auth.isAdmin) return { allowed: false, error: '需要管理员权限', config: null };
+    try {
+      const config = await authApi.adminCommunityConfig();
+      return {
+        allowed: true,
+        error: '',
+        config: { ...config, seedsText: config.seeds.join(',') },
+      };
+    } catch (error) {
+      return {
+        allowed: true,
+        error: error instanceof Error ? error.message : '加载社区配置失败',
+        config: null,
       };
     }
   },

@@ -89,6 +89,11 @@ export const useDetailStore = defineStore('detail', {
         inflight.delete(cacheKey);
       }
     },
+    /** Cached detail for this session, even when its TTL has expired. */
+    peek(seriesId: string, source: SourceId = 'hongguo'): DramaDetail | null {
+      const key = `${source}:${String(seriesId ?? '').trim()}`;
+      return this.entries[key]?.detail ?? null;
+    },
     invalidate(seriesId?: string): void {
       if (!seriesId) {
         this.entries = {};

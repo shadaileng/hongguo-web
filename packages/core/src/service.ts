@@ -17,7 +17,7 @@ import { silentLogger } from './logger.js';
 import type { CachePort, Clock, EpisodeListPort, HttpClient, Logger } from './ports.js';
 import type { ExternalProvider, ExternalRequest } from './providers/external.js';
 import { buildCatalogUrl, parseCatalogByKind } from './providers/catalog.js';
-import { mergeEpisodeList, parseEpisodeListHtml } from './providers/episodes.js';
+import { detailFromEpisodeList, mergeEpisodeList, parseEpisodeListHtml } from './providers/episodes.js';
 import {
   isProtectedPlayerPage,
   parseFallbackPlayPayload,
@@ -420,6 +420,23 @@ export class HongguoService {
         return detail;
       } catch (error) {
         firstError ??= error;
+      }
+    }
+    // The public site can serve a JS challenge page to datacenter IPs: the HTML
+    // parses as a normal 200 but contains no _ROUTER_DATA. Both candidates above
+    // then fail, which used to make /api/detail a hard 502. Fall back to the
+    // signed App list so history, detail and autoplay still get episodes.
+    if (this.episodeListPort) {
+      try {
+        const snapshot = await this.episodeListPort.fetchEpisodeList(id);
+        if (snapshot.episodes.length > 0) {
+          const detail = detailFromEpisodeList(snapshot);
+          this.cache.set(key, detail, this.detailTtlMs);
+          this.logger.warn(`detail:public-page-fallback episodes=${detail.episodes.length}`);
+          return detail;
+        }
+      } catch (error) {
+        this.logger.warn(`detail:signed-fallback-failed ${episodeListErrorLabel(error)}`);
       }
     }
     const message = firstError instanceof Error ? firstError.message : '未知错误';
