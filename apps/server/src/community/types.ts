@@ -1,6 +1,16 @@
 export type CommunityDataset = 'library.favorite' | 'library.history';
 export type CommunityScope = 'off' | 'all' | 'selected';
 
+export interface CommunityRuntimeConfig {
+  enabled: boolean;
+  seeds: string[];
+  publicBaseUrl: string;
+  gossipIntervalMs: number;
+  publishIntervalMs: number;
+  recordTtlMs: number;
+  maxPeers: number;
+}
+
 export interface CommunityPeer {
   instanceId: string;
   baseUrl: string;

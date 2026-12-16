@@ -1495,7 +1495,10 @@ export const adminPage: PageSchema = {
   route: '/admin',
   title: '后台管理',
   description: '管理员可查看所有用户，并管理指定用户的收藏与观看历史。',
-  data: [{ id: 'users', source: 'admin.users', params: { userId: '{$route.query.userId}' } }],
+  data: [
+    { id: 'users', source: 'admin.users', params: { userId: '{$route.query.userId}' } },
+    { id: 'community', source: 'admin.community', params: {}, optional: true },
+  ],
   layout: {
     type: 'page',
     children: [
@@ -1617,6 +1620,76 @@ export const adminPage: PageSchema = {
                 to: '{$event.seriesId}',
                 query: { userId: '{$route.query.userId}', kind: '{$event.kind}' },
               },
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: {
+          title: '社区配置',
+          description: '实例级配置保存在 community.sqlite；环境变量仅作为首次启动默认值。',
+        },
+        when: [
+          { path: 'data.community.allowed', op: 'eq', value: true },
+          { path: 'data.community.config', op: 'truthy' },
+        ],
+        children: [
+          {
+            type: 'toggle',
+            props: {
+              label: '启用社区模块',
+              hint: '开启后立即启动发现与发布定时任务。',
+              value: '$data.community.config.enabled',
+            },
+            on: {
+              change: { type: 'save-community-config', key: 'enabled', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: '种子节点',
+              value: '$data.community.config.seedsText',
+              placeholder: 'https://a.example.com,https://b.example.com',
+              hint: '逗号分隔的 HTTPS 地址；提交后自动规范化。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'seeds', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: '对外 HTTPS 地址',
+              value: '$data.community.config.publicBaseUrl',
+              placeholder: 'https://your-domain.example.com',
+              hint: '留空时其他实例无法主动发现本实例。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'publicBaseUrl', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: '发现间隔（毫秒）',
+              value: '$data.community.config.gossipIntervalMs',
+              hint: '最小 30000，最大 3600000。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'gossipIntervalMs', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: '发布间隔（毫秒）',
+              value: '$data.community.config.publishIntervalMs',
+              hint: '最小 30000，最大 3600000。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'publishIntervalMs', value: '{$event.value}' },
             },
           },
         ],

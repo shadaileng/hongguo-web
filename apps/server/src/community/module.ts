@@ -11,7 +11,7 @@ import {
   verifyCommunityRecord,
 } from './records.js';
 import { createCommunityStore } from './store.js';
-import { CommunityError, type CommunityDataset, type CommunityNodeInfo, type CommunityPeer, type CommunityScope } from './types.js';
+import { CommunityError, type CommunityDataset, type CommunityNodeInfo, type CommunityPeer, type CommunityRuntimeConfig, type CommunityScope } from './types.js';
 import { createCommunityRoutes } from './routes.js';
 
 const CAPABILITIES = ['discovery', 'publish', 'ingest', 'gossip'];
@@ -43,8 +43,23 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   const publicKey = store.getMeta('instance_public_key');
   const appVersion = options.appVersion ?? '0.0.0';
   const schemaVersion = options.schemaVersion ?? '1.6.0';
-  const publicBaseUrl = cleanBaseUrl(options.publicBaseUrl ?? '');
-  const seeds = Array.from(new Set(options.seeds.map(cleanBaseUrl).filter(Boolean)));
+
+  const defaults: CommunityRuntimeConfig = {
+    enabled: options.enabled,
+    seeds: Array.from(new Set(options.seeds.map(cleanBaseUrl).filter(Boolean))),
+    publicBaseUrl: cleanBaseUrl(options.publicBaseUrl ?? ''),
+    gossipIntervalMs: options.gossipIntervalMs,
+    publishIntervalMs: options.publishIntervalMs,
+    recordTtlMs: options.recordTtlMs,
+    maxPeers: options.maxPeers,
+  };
+  let config: CommunityRuntimeConfig = store.getConfig() ?? defaults;
+  let closed = false;
+  if (!store.getConfig()) store.setConfig(config);
+
+  function configSnapshot(): CommunityRuntimeConfig {
+    return { ...config, seeds: [...config.seeds] };
+  }
 
   function info(): CommunityNodeInfo {
     return {
@@ -55,8 +70,8 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
       version: appVersion,
       schemaVersion,
       capabilities: CAPABILITIES,
-      publicBaseUrl,
-      peers: store.listPeers(options.maxPeers).length,
+      publicBaseUrl: config.publicBaseUrl,
+      peers: store.listPeers(config.maxPeers).length,
     };
   }
 
@@ -87,8 +102,8 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   }
 
   async function sendToPeers(path: string, body: unknown): Promise<void> {
-    if (!publicBaseUrl && path === '/api/community/peers') return;
-    const peers = store.listPeers(Math.min(20, options.maxPeers));
+    if (!config.publicBaseUrl && path === '/api/community/peers') return;
+    const peers = store.listPeers(Math.min(20, config.maxPeers));
     await Promise.all(peers.map(async (peer) => {
       try {
         await network.fetchJson(`${peer.baseUrl}${path}`, {
@@ -103,6 +118,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   }
 
   function ingest(records: unknown[]): { accepted: number; rejected: number } {
+    if (closed) return { accepted: 0, rejected: records.length };
     let accepted = 0;
     let rejected = 0;
     for (const value of records.slice(0, 50)) {
@@ -112,7 +128,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
         continue;
       }
       const nonceHash = createHash('sha256').update(record.nonce).digest('hex');
-      if (!store.addSeen(nonceHash, record.instanceId, record.subjectId, now() + options.recordTtlMs)) {
+      if (!store.addSeen(nonceHash, record.instanceId, record.subjectId, now() + config.recordTtlMs)) {
         rejected += 1;
         continue;
       }
@@ -125,7 +141,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
         store.deleteSubjectRecords(record.instanceId, record.subjectId, record.dataset);
         store.addRevocation(
           record.instanceId, record.subjectId, record.dataset, record.publicKey,
-          record.timestamp, now() + options.recordTtlMs,
+          record.timestamp, now() + config.recordTtlMs,
         );
         accepted += 1;
         continue;
@@ -186,7 +202,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
         cursor: change.cursor,
         timestamp,
         nonce: newNonce(),
-        ttl: options.recordTtlMs,
+        ttl: config.recordTtlMs,
       };
       const record = signCommunityRecord(base, identity.privateKeyEnc, options.authSecret);
       ingest([record]);
@@ -197,7 +213,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   }
 
   async function publishNow(): Promise<void> {
-    if (!options.enabled || !options.library) return;
+    if (closed || !config.enabled || !options.library) return;
     try {
       for (const consent of store.listEnabledConsents()) {
         await publishOne(consent.ownerRef, consent.dataset);
@@ -208,14 +224,15 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   }
 
   async function gossipNow(): Promise<void> {
-    if (!options.enabled) return;
+    if (closed || !config.enabled) return;
     const targets = Array.from(new Set([
-      ...seeds,
-      ...store.listPeers(Math.min(20, options.maxPeers)).map((peer) => peer.baseUrl),
+      ...config.seeds,
+      ...store.listPeers(Math.min(20, config.maxPeers)).map((peer) => peer.baseUrl),
     ]));
     for (const baseUrl of targets) {
       try {
         const peer = await fetchNodeInfo(baseUrl);
+        if (closed) return;
         store.upsertPeer(peer, now());
       } catch (error) {
         logger.debug(`community: nodeinfo failed (${error instanceof Error ? error.message : 'unknown'})`);
@@ -228,11 +245,12 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
           : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).peers)
             ? (value as Record<string, unknown>).peers as unknown[]
             : [];
+        if (closed) return;
         for (const candidate of rawPeers.slice(0, 20)) {
           const url = candidate && typeof candidate === 'object'
             ? String((candidate as Record<string, unknown>).baseUrl ?? '')
             : '';
-          if (!url || cleanBaseUrl(url) === publicBaseUrl) continue;
+          if (!url || cleanBaseUrl(url) === config.publicBaseUrl) continue;
           try {
             store.upsertPeer(await fetchNodeInfo(cleanBaseUrl(url)), now());
           } catch {
@@ -244,7 +262,8 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
       }
       await sendToPeers('/api/community/peers', { self: info() });
     }
-    store.prunePeers(now(), options.recordTtlMs);
+    if (closed) return;
+    store.prunePeers(now(), config.recordTtlMs);
     store.prune(now());
   }
 
@@ -271,12 +290,49 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     return { ...base, signature };
   }
 
+  function httpsUrl(value: string): boolean {
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+    const parsed = Math.trunc(Number(value));
+    return Number.isFinite(parsed) ? Math.min(Math.max(parsed, min), max) : fallback;
+  }
+
+  function sanitizeConfig(input: Partial<CommunityRuntimeConfig>): CommunityRuntimeConfig {
+    const rawSeeds = Array.isArray(input.seeds) ? input.seeds : config.seeds;
+    const seeds = Array.from(new Set(rawSeeds
+      .map((value) => cleanBaseUrl(String(value ?? '')))
+      .filter((value) => value && httpsUrl(value)))).slice(0, 20);
+    const rawBase = input.publicBaseUrl !== undefined
+      ? cleanBaseUrl(String(input.publicBaseUrl ?? ''))
+      : config.publicBaseUrl;
+    if (rawBase && !httpsUrl(rawBase)) throw new CommunityError('对外地址必须使用 HTTPS', 400, 'input');
+    return {
+      enabled: typeof input.enabled === 'boolean' ? input.enabled : config.enabled,
+      seeds,
+      publicBaseUrl: rawBase,
+      gossipIntervalMs: clampInt(
+        input.gossipIntervalMs, config.gossipIntervalMs, 30_000, 3_600_000,
+      ),
+      publishIntervalMs: clampInt(
+        input.publishIntervalMs, config.publishIntervalMs, 30_000, 3_600_000,
+      ),
+      recordTtlMs: clampInt(input.recordTtlMs, config.recordTtlMs, 3_600_000, 2_592_000_000),
+      maxPeers: clampInt(input.maxPeers, config.maxPeers, 10, 200),
+    };
+  }
+
   const service: CommunityService = {
     info,
-    listPeers: () => store.listPeers(options.maxPeers),
+    listPeers: () => store.listPeers(config.maxPeers),
     async announcePeer(baseUrl) {
       const clean = cleanBaseUrl(baseUrl);
-      if (!clean || clean === publicBaseUrl) return;
+      if (!clean || clean === config.publicBaseUrl) return;
       store.upsertPeer(await fetchNodeInfo(clean), now());
     },
     getShareSettings(principal) {
@@ -354,7 +410,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
         store.deleteSubjectRecords(instanceId, identity.subjectId, dataset);
         store.addRevocation(
           instanceId, identity.subjectId, dataset, identity.publicKey,
-          Number(record.timestamp), now() + options.recordTtlMs,
+          Number(record.timestamp), now() + config.recordTtlMs,
         );
         void sendToPeers('/api/community/ingest', { records: [record] });
       }
@@ -364,19 +420,41 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     feed(dataset, limit) {
       return store.listFeed(dataset, Math.min(Math.max(1, limit), 100), now());
     },
+    config: configSnapshot,
+    updateConfig(input) {
+      if (closed) throw new CommunityError('社区模块已关闭', 503, 'internal');
+      config = sanitizeConfig(input);
+      store.setConfig(config);
+      restartTimers();
+      if (config.enabled) {
+        void gossipNow();
+        void publishNow();
+      }
+      return configSnapshot();
+    },
     publishNow,
     gossipNow,
   };
 
-  const routes = createCommunityRoutes(service, options.identity, options.writeGuard);
+  const routes = createCommunityRoutes(service, options.identity, options.writeGuard, options.adminGuard);
 
   let gossipTimer: NodeJS.Timeout | undefined;
   let publishTimer: NodeJS.Timeout | undefined;
-  if (options.enabled) {
-    gossipTimer = setInterval(() => void gossipNow(), options.gossipIntervalMs);
-    publishTimer = setInterval(() => void publishNow(), options.publishIntervalMs);
+
+  function restartTimers(): void {
+    if (gossipTimer) clearInterval(gossipTimer);
+    if (publishTimer) clearInterval(publishTimer);
+    gossipTimer = undefined;
+    publishTimer = undefined;
+    if (!config.enabled) return;
+    gossipTimer = setInterval(() => void gossipNow(), config.gossipIntervalMs);
+    publishTimer = setInterval(() => void publishNow(), config.publishIntervalMs);
     gossipTimer.unref();
     publishTimer.unref();
+  }
+
+  restartTimers();
+  if (config.enabled) {
     queueMicrotask(() => {
       void gossipNow();
       void publishNow();
@@ -386,11 +464,14 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   return {
     router: routes.router,
     meRouter: routes.meRouter,
+    adminRouter: routes.adminRouter,
     wellKnownRouter: routes.wellKnownRouter,
     info,
+    config: configSnapshot,
     gossipNow,
     publishNow,
     close() {
+      closed = true;
       if (gossipTimer) clearInterval(gossipTimer);
       if (publishTimer) clearInterval(publishTimer);
       store.close();

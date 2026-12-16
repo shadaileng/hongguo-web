@@ -431,4 +431,9 @@ test('community page registers discovery, feed and consent actions', () => {
   const accountLayout = JSON.stringify(account.layout);
   assert.ok(accountLayout.includes('"type":"community-consent"'), 'consent action exists');
   assert.ok(accountLayout.includes('"type":"community-revoke"'), 'revoke action exists');
+
+  const admin = pageSchemas.find((page) => page.id === 'admin');
+  assert.ok(admin, 'admin page exists');
+  assert.ok(admin.data.some((item) => item.source === 'admin.community'), 'admin community source exists');
+  assert.ok(JSON.stringify(admin.layout).includes('"type":"save-community-config"'), 'config action exists');
 });

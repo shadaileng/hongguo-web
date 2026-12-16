@@ -3,6 +3,7 @@ import type {
   CommunityFeedItem,
   CommunityNodeInfo,
   CommunityPeer,
+  CommunityRuntimeConfig,
   CommunityScope,
   CommunityShareSettings,
 } from './types.js';
@@ -64,6 +65,7 @@ export interface CommunityOptions {
   identity: CommunityIdentityPort;
   library?: CommunityLibraryPort;
   writeGuard: CommunityWriteGuardPort;
+  adminGuard: import('express').RequestHandler;
   logger: CommunityLoggerPort;
   network?: CommunityNetworkPort;
   now?: () => number;
@@ -86,6 +88,8 @@ export interface CommunityService {
   revoke(principal: CommunityPrincipal, dataset: CommunityDataset): Promise<void>;
   ingest(records: unknown[]): { accepted: number; rejected: number };
   feed(dataset: CommunityDataset | undefined, limit: number): CommunityFeedItem[];
+  config(): CommunityRuntimeConfig;
+  updateConfig(input: Partial<CommunityRuntimeConfig>): CommunityRuntimeConfig;
   publishNow(): Promise<void>;
   gossipNow(): Promise<void>;
 }
@@ -93,8 +97,10 @@ export interface CommunityService {
 export interface CommunityModule {
   router: import('express').Router;
   meRouter: import('express').Router;
+  adminRouter: import('express').Router;
   wellKnownRouter: import('express').Router;
   info(): CommunityNodeInfo;
+  config(): CommunityRuntimeConfig;
   gossipNow(): Promise<void>;
   publishNow(): Promise<void>;
   close(): void;

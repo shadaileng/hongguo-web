@@ -6,13 +6,14 @@ import type {
   CommunityWriteGuardPort,
 } from './community/index.js';
 import { CommunityError } from './community/index.js';
-import { csrfToken } from './user/session.js';
+import { csrfToken, requireAdmin } from './user/session.js';
 import type { UserModule } from './user/index.js';
 
 export interface CommunityBridge {
   identity: CommunityIdentityPort;
   library?: CommunityLibraryPort;
   writeGuard: CommunityWriteGuardPort;
+  adminGuard: import('express').RequestHandler;
 }
 
 function parsePayload(raw: string): Record<string, unknown> {
@@ -48,7 +49,7 @@ export function createCommunityBridge(user: UserModule | null): CommunityBridge 
     },
   };
 
-  if (!user) return { identity, writeGuard };
+  if (!user) return { identity, writeGuard, adminGuard: requireAdmin };
 
   const library: CommunityLibraryPort = {
     async readChanges(principal, kinds, afterCursor, limit) {
@@ -68,5 +69,5 @@ export function createCommunityBridge(user: UserModule | null): CommunityBridge 
     },
   };
 
-  return { identity, library, writeGuard };
+  return { identity, library, writeGuard, adminGuard: requireAdmin };
 }

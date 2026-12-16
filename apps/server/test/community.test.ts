@@ -55,6 +55,35 @@ test('社区模块：用户授权发布、签名接收、撤销与身份验证',
     };
     const writeHeaders = { ...jsonHeaders, cookie, 'x-csrf-token': me.csrfToken };
 
+    const initialConfig = await (await fetch(`${base}/api/admin/community-config`, { headers: { cookie } })).json() as {
+      enabled: boolean;
+      seeds: string[];
+      gossipIntervalMs: number;
+    };
+    assert.equal(initialConfig.enabled, true, '管理员可读取运行时社区配置');
+
+    const savedConfig = await (await fetch(`${base}/api/admin/community-config`, {
+      method: 'POST',
+      headers: writeHeaders,
+      body: JSON.stringify({
+        seeds: ['https://seed-a.example.com', 'not-a-url'],
+        publicBaseUrl: 'https://self.example.com',
+        gossipIntervalMs: 123,
+      }),
+    })).json() as {
+      seeds: string[];
+      publicBaseUrl: string;
+      gossipIntervalMs: number;
+    };
+    assert.deepEqual(savedConfig.seeds, ['https://seed-a.example.com'], '非法种子被过滤');
+    assert.equal(savedConfig.publicBaseUrl, 'https://self.example.com');
+    assert.equal(savedConfig.gossipIntervalMs, 30_000, '间隔被限制在安全范围');
+
+    const persisted = await (await fetch(`${base}/api/admin/community-config`, { headers: { cookie } })).json() as {
+      seeds: string[];
+    };
+    assert.deepEqual(persisted.seeds, ['https://seed-a.example.com'], '配置写入后持久生效');
+
     const forbidden = await fetch(`${base}/api/me/community-share/consent`, {
       method: 'POST',
       headers: jsonHeaders,

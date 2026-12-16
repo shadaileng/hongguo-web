@@ -15,6 +15,7 @@ import {
   type CatalogQuery,
   type DetailQuery,
   type HongguoApi,
+  type HongguoErrorKind,
   type LogLevel,
   type PlayQuery,
   type SearchQuery,
@@ -26,6 +27,17 @@ import { createCommunityBridge } from './community-bridge.js';
 import type { PythonDecoder } from './python-decoder.js';
 import { MigrationError } from './migrations.js';
 import { AuthError, createUserModule, type UserModule } from './user/index.js';
+
+/** HTTP status per upstream error kind; anything unmapped falls back to 502. */
+const ERROR_STATUS: Partial<Record<HongguoErrorKind, number>> = {
+  input: 400,
+  blocked: 400,
+  'not-found': 404,
+  'preview-only': 409,
+  timeout: 504,
+  upstream: 502,
+  format: 502,
+};
 
 export interface AppOptions {
   api?: HongguoApi;
@@ -268,7 +280,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
       pythonDecoder: signed.pythonDecoder?.enabled ?? false,
       auth: Boolean(user),
       totp: user?.totpAvailable ?? false,
-      community: communityEnabled,
+      community: community.config().enabled,
     });
   });
 
@@ -425,6 +437,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
 
   apiRouter.use('/community', community.router);
   apiRouter.use('/me', community.meRouter);
+  apiRouter.use('/admin', community.adminRouter);
 
   app.use('/api', apiRouter);
 
@@ -464,16 +477,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
             'upstream',
             { cause: error },
           );
-    const status =
-      normalized.kind === 'input' || normalized.kind === 'blocked'
-        ? 400
-        : normalized.kind === 'not-found'
-          ? 404
-          : normalized.kind === 'preview-only'
-            ? 409
-            : normalized.kind === 'timeout'
-              ? 504
-              : 502;
+    const status = ERROR_STATUS[normalized.kind] ?? 502;
     if (status >= 500) logger.warn(`${normalized.kind}: ${normalized.message}`);
     res.status(status).json({
       error: {

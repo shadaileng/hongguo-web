@@ -423,6 +423,25 @@ export const dataSources: DataSourceRegistry = {
     }
   },
 
+  'admin.community': async () => {
+    const auth = useAuthStore(pinia);
+    if (!auth.isAdmin) return { allowed: false, error: '需要管理员权限', config: null };
+    try {
+      const config = await authApi.adminCommunityConfig();
+      return {
+        allowed: true,
+        error: '',
+        config: { ...config, seedsText: config.seeds.join(',') },
+      };
+    } catch (error) {
+      return {
+        allowed: true,
+        error: error instanceof Error ? error.message : '加载社区配置失败',
+        config: null,
+      };
+    }
+  },
+
   'editor.read': async () => {
     const editor = useSchemaEditorStore(pinia);
     return {

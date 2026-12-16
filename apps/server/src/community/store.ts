@@ -6,6 +6,7 @@ import type {
   CommunityFeedItem,
   CommunityIdentityRecord,
   CommunityPeer,
+  CommunityRuntimeConfig,
   CommunityScope,
 } from './types.js';
 
@@ -37,6 +38,8 @@ export interface CommunityStore {
   getInstanceId(): string;
   getMeta(key: string): string;
   setMeta(key: string, value: string): void;
+  getConfig(): CommunityRuntimeConfig | null;
+  setConfig(value: CommunityRuntimeConfig): void;
   upsertPeer(peer: CommunityPeer, now: number): void;
   listPeers(limit: number): CommunityPeer[];
   prunePeers(now: number, ttlMs: number): void;
@@ -308,6 +311,11 @@ export function createCommunityStore(file: string): CommunityStore {
     },
     getMeta(key) { return meta(key); },
     setMeta(key, value) { setMeta(key, value); },
+    getConfig() {
+      const parsed = parseJson(meta('runtime_config'), null);
+      return parsed && typeof parsed === 'object' ? parsed as CommunityRuntimeConfig : null;
+    },
+    setConfig(value) { setMeta('runtime_config', JSON.stringify(value)); },
     upsertPeer(peer, seenAt) {
       upsertPeerStmt.run(
         peer.instanceId, peer.baseUrl, peer.publicKey, peer.version,

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.32.1] - 2026-12-16
+
+### Added
+
+- 社区配置改为「环境变量首次默认值 + `community.sqlite` 持久化 + 管理员后台热更新」模式；修改开关、种子、对外地址与定时任务间隔后立即生效，无需重启。
+
+### Fixed
+
+- 修复数据中心 IP 命中官网风控页导致 `/api/detail/:seriesId` 返回 502、历史进详情「获取分集失败」的问题：官网两候选均失败后改用签名 App 分集列表构造详情。
+- 修复自动连播因详情刷新失败反复弹出「当前分集信息不可用」的问题：刷新失败时复用会话内已缓存的分集列表。全仓测试增至 206/206。
+
 ## [0.32.0] - 2026-12-16
 
 ### Added

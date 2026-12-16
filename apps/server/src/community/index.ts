@@ -5,6 +5,7 @@ export type {
   CommunityFeedItem,
   CommunityNodeInfo,
   CommunityPeer,
+  CommunityRuntimeConfig,
   CommunityScope,
   CommunityShareSettings,
 } from './types.js';

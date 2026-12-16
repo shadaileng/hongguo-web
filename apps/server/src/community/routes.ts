@@ -21,6 +21,15 @@ function errorHandler(error: unknown, _req: Request, res: Response, _next: NextF
     res.status(error.status).json({ error: { message: error.message, kind: error.code } });
     return;
   }
+  if (error && typeof error === 'object' && 'status' in error && 'code' in error) {
+    const shaped = error as { status: unknown; code: unknown; message?: unknown };
+    if (typeof shaped.status === 'number' && typeof shaped.code === 'string') {
+      res.status(shaped.status).json({
+        error: { message: String(shaped.message ?? '请求失败'), kind: shaped.code },
+      });
+      return;
+    }
+  }
   res.status(500).json({ error: { message: '社区服务异常', kind: 'internal' } });
 }
 
@@ -36,9 +45,11 @@ export function createCommunityRoutes(
   service: CommunityService,
   identity: CommunityIdentityPort,
   writeGuard: CommunityWriteGuardPort,
-): { router: Router; meRouter: Router; wellKnownRouter: Router } {
+  adminGuard: RequestHandler,
+): { router: Router; meRouter: Router; adminRouter: Router; wellKnownRouter: Router } {
   const router = Router();
   const meRouter = Router();
+  const adminRouter = Router();
   const wellKnownRouter = Router();
 
   function privateRoute(
@@ -153,8 +164,20 @@ export function createCommunityRoutes(
     res.json(service.getShareSettings(principal));
   }));
 
+  adminRouter.get('/community-config', adminGuard, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(service.config());
+  });
+
+  adminRouter.post('/community-config', adminGuard, asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    await writeGuard.verify(req);
+    res.json(service.updateConfig(req.body as Record<string, unknown>));
+  }));
+
   router.use(errorHandler);
   meRouter.use(errorHandler);
+  adminRouter.use(errorHandler);
 
-  return { router, meRouter, wellKnownRouter };
+  return { router, meRouter, adminRouter, wellKnownRouter };
 }

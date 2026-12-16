@@ -386,6 +386,56 @@ test('getDetail keeps the public list when the signed episode list fails', async
   assert.match(detail.episodeListFallback ?? '', /EMPTY_RESPONSE/);
 });
 
+test('getDetail falls back to the signed episode list when the public page is blocked', async () => {
+  const calls: string[] = [];
+  const snapshot = signedSnapshot(120);
+  const api = new HongguoService({
+    http: {
+      async request({ url }) {
+        // Anti-bot challenge: HTTP 200 with obfuscated JS and no _ROUTER_DATA.
+        return {
+          status: 200,
+          url,
+          headers: {},
+          data: '<html><body></body><script>byted_acrawler.sign(...)</script></html>',
+        };
+      },
+    },
+    episodeListPort: {
+      async fetchEpisodeList(seriesId) {
+        calls.push(seriesId);
+        return snapshot;
+      },
+    },
+  });
+
+  const detail = await api.getDetail(FULL_SERIES);
+
+  assert.deepEqual(calls, [FULL_SERIES]);
+  assert.equal(detail.source, 'app');
+  assert.equal(detail.total, 120);
+  assert.equal(detail.episodes.length, 120);
+  assert.equal(detail.episodes[0]?.vid, snapshot.episodes[0]?.vid);
+  assert.deepEqual(detail.episodes.slice(0, 3).map((item) => item.index), [1, 2, 3]);
+});
+
+test('getDetail still fails when both the public page and signed fallback are unavailable', async () => {
+  const api = new HongguoService({
+    http: {
+      async request({ url }) {
+        return { status: 200, url, headers: {}, data: '<html><body></body></html>' };
+      },
+    },
+    episodeListPort: {
+      async fetchEpisodeList() {
+        throw new Error('EMPTY_RESPONSE');
+      },
+    },
+  });
+
+  await assert.rejects(() => api.getDetail(FULL_SERIES), /获取分集失败/);
+});
+
 test('parseEpisodeListHtml exposes optional social and season metadata', () => {
   const router = {
     loaderData: {

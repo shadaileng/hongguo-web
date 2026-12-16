@@ -45,7 +45,8 @@ export type SchemaActionType =
   | 'run-migrations'
   | 'community-consent'
   | 'community-alias'
-  | 'community-revoke';
+  | 'community-revoke'
+  | 'save-community-config';
 
 export interface SchemaAction {
   type: SchemaActionType;

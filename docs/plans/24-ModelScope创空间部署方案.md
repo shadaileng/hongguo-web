@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 24 |
-> | 文档版本 | v1.1.3 |
+> | 文档版本 | v1.1.4 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-11 |
+> | 最后更新 | 2026-12-16 |
 > | 对应功能/内容 | 参考 TennisDiary，把本项目单镜像 Web+BFF 部署到魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`） |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-16 | v1.1.4 | 记录 `Shadaileng/hongguo-web` 线上排障：官网风控页导致 `/api/detail` 502 与连播打断，签名列表兜底 + stale 缓存复用已落地（[23 号方案](./23-上游全链路故障播放降级方案.md) 3.7） |
 > | 2026-12-11 | v1.1.3 | §3.5 调整首次发布顺序：先创建/复用创空间再拉远端 `master`；补充 fetch 重试与 push 非快进后的 rebase 重推 |
 > | 2026-12-11 | v1.1.2 | §3.4 补充 `AUTH_SECRET` 生成命令与 Node 备用命令 |
 > | 2026-12-11 | v1.1.1 | 回填文档站构建验收：VitePress 排除 gitignored 的 `docs/reference/` 参考代码副本，`pnpm run docs:build` 通过 |
@@ -174,6 +175,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
   - `sdk-app-config.encoded`，SHA256 `584a01183f1e6783326bff49d4f1319f33fcce678afb93ca0dc8b60a56b65855`
 - 材料不入库、不写入镜像层、不进日志。脚本支持设置 `HONGGUO_SDK_ASSETS_DIR` 仅对本机材料做 SHA256 预检，不随代码推送；材料需通过创空间文件管理放入持久目录。未设置或缺失时明确提示「播放将依赖公开/V5 兜底」。
 - 验收时以 `/api/config` 的 `signedPlayback` / `pythonDecoder` 与真实第 1、6 集播放结果为准，不以构建日志推断。
+- **线上排障记录（2026-12-16，`Shadaileng/hongguo-web`）**：`/api/health`、`/api/config`、`/api/catalog`、`/api/series/plan` 均正常，但 `/api/detail/:seriesId` 稳定返回 502，表现为从历史进详情「获取分集失败」、自动连播反复弹「当前分集信息不可用」。原因是数据中心 IP 访问官网 `/player/:id` 与 `/detail?series_id=` 时命中 `byted_acrawler` 风控页（HTTP 200、空 body、无 `_ROUTER_DATA`），两候选均解析失败后 BFF 将 `upstream` 映射为 502。已按 [23 号方案](./23-上游全链路故障播放降级方案.md) 3.7 增加签名 App 分集列表兜底，并在前端连播刷新失败时复用会话缓存；代码需重新发布到创空间后生效。
 
 ### 3.8 回滚
 
@@ -227,6 +229,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `/mnt/workspace` 丢失 | 转移/重命名创空间后用户数据清空 | 迁移前导出备份；上线后定期备份并做恢复演练 |
 | 免费 CPU 配额与休眠 | 首次访问排队、长时间空闲后冷启动 | 仅用于演示/低流量；正式流量仍用自有服务器 Compose |
 | SDK 材料下载失败 | 第 6 集起播失败，日志出现 `PYTHON_DECODER_*` | 预置 hash 材料；否则维持公开/V5 降级并明确提示 |
+| 官网对数据中心 IP 返回风控页 | `/api/detail/:seriesId` 502，历史进详情失败、连播提示「当前分集信息不可用」 | 已由签名 App 分集列表兜底（[23 号方案](./23-上游全链路故障播放降级方案.md) 3.7）；部署后确认 `/api/detail` 返回 `source: 'app'` 且 `episodes` 非空 |
 | 日志泄露 | git 错误或脚本输出含 token/密钥 | remote URL 与 Secrets value 全程脱敏，只输出 key 名与错误码 |
 | SQLite 并发锁 | 多用户写入时偶发 `SQLITE_BUSY` | 保持单实例、低并发；高并发布局 PostgreSQL 需另立方案 |
 

@@ -86,6 +86,16 @@ export interface CommunityShareSettings {
   items: CommunityShareItem[];
 }
 
+export interface CommunityRuntimeConfig {
+  enabled: boolean;
+  seeds: string[];
+  publicBaseUrl: string;
+  gossipIntervalMs: number;
+  publishIntervalMs: number;
+  recordTtlMs: number;
+  maxPeers: number;
+}
+
 export interface CommunityInstance {
   instanceId: string;
   baseUrl: string;
@@ -218,6 +228,15 @@ export const authApi = {
     csrfToken: string,
   ): Promise<CommunityShareSettings> {
     return post('/me/community-share/revoke', { dataset }, csrfToken);
+  },
+  adminCommunityConfig(): Promise<CommunityRuntimeConfig> {
+    return request('/admin/community-config');
+  },
+  saveCommunityConfig(
+    input: Partial<CommunityRuntimeConfig>,
+    csrfToken: string,
+  ): Promise<CommunityRuntimeConfig> {
+    return post('/admin/community-config', input, csrfToken);
   },
   communityInstances(): Promise<{ self: CommunityInstance; items: CommunityInstance[] }> {
     return request('/community/instances');

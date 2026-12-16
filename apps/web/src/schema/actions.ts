@@ -8,7 +8,7 @@ import { useSettingsStore } from '../stores/settings';
 import { useDetailStore } from '../stores/detail';
 import { useLibraryStore } from '../stores/library';
 import { useAuthStore } from '../stores/auth';
-import { authApi } from '../services/auth-api';
+import { authApi, type CommunityRuntimeConfig } from '../services/auth-api';
 import { useSequelStore } from '../stores/sequels';
 import { useToastStore } from '../stores/toast';
 import { useSchemaEditorStore } from '../stores/schema-editor';
@@ -92,10 +92,17 @@ export function useSchemaActions(
             if (!seriesId || !vid) return;
             const settings = useSettingsStore(pinia);
             if (!settings.autoplayNext) return;
-            let detail: DramaDetail;
+            const detailStore = useDetailStore(pinia);
+            let detail: DramaDetail | undefined;
             try {
-              detail = await useDetailStore(pinia).load(seriesId, settings.source);
+              detail = await detailStore.load(seriesId, settings.source);
             } catch {
+              // The 30s store TTL makes autoplay refetch detail on every episode.
+              // A transient upstream failure must not break the chain: the
+              // session cache still holds the authoritative episode list.
+              detail = detailStore.peek(seriesId, settings.source) ?? undefined;
+            }
+            if (!detail) {
               toast.info('当前分集信息不可用，请稍后重试');
               return;
             }
@@ -405,6 +412,32 @@ export function useSchemaActions(
             .communityRevoke(dataset, auth.csrfToken)
             .then(() => toast.success('已撤销社区共享'))
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '撤销失败'))
+            .finally(() => void reload());
+          break;
+        }
+        case 'save-community-config': {
+          if (!auth.isAdmin) break;
+          const key = String(item.key ?? '');
+          const raw = resolveValue(item.value, merged, ctx.value) ?? (event as { value?: unknown } | undefined)?.value;
+          const data = ctx.value.data as Record<string, unknown>;
+          const community = data.community as Record<string, unknown> | undefined;
+          const current = community?.config as Record<string, unknown> | undefined;
+          const { seedsText: _seedsText, ...base } = current ?? {};
+          const patch: Record<string, unknown> = { ...base };
+          if (key === 'enabled') patch.enabled = Boolean(raw);
+          else if (key === 'seeds') {
+            patch.seeds = String(raw ?? '')
+              .split(',')
+              .map((value) => value.trim())
+              .filter(Boolean);
+          } else if (key === 'publicBaseUrl') patch.publicBaseUrl = String(raw ?? '').trim();
+          else if (key === 'gossipIntervalMs' || key === 'publishIntervalMs') {
+            patch[key] = Number(raw);
+          }
+          void authApi
+            .saveCommunityConfig(patch as Partial<CommunityRuntimeConfig>, auth.csrfToken)
+            .then(() => toast.success('社区配置已更新'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '配置保存失败'))
             .finally(() => void reload());
           break;
         }
