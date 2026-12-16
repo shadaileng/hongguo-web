@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.1] - 2026-12-16
+
+### Fixed
+
+- 修复魔搭创空间 Dockerfile 漏设 `COMMUNITY_DB`，导致启动时社区库路径回退到不可写的 `/app/data` 并抛 `EACCES`：社区库现在落到 `/mnt/workspace/community.sqlite`，与部署文档一致。
+
 ## [0.33.0] - 2026-12-16
 
 ### Added
