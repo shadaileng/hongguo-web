@@ -22,7 +22,7 @@ import {
 } from '@hongguo/core/node';
 import { SCHEMA_VERSION, pageSchemas } from '@hongguo/schema';
 import { createSignedPlaybackBridge } from './signed-playback.js';
-import { createCommunityModule, type CommunityModule } from './community/index.js';
+import { createCommunityModule, type CommunityModule, type CommunityNetworkPort } from './community/index.js';
 import { createCommunityBridge } from './community-bridge.js';
 import type { PythonDecoder } from './python-decoder.js';
 import { MigrationError } from './migrations.js';
@@ -63,6 +63,9 @@ export interface AppOptions {
   communityEnabled?: boolean;
   communityDb?: string;
   communitySeeds?: string[];
+  communityTrackers?: string[];
+  communityTrackersUrl?: string;
+  communityNetwork?: CommunityNetworkPort;
   communityBaseUrl?: string;
   communityInstanceId?: string;
   communityGossipIntervalMs?: number;
@@ -215,6 +218,9 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
     instanceId: options.communityInstanceId ?? process.env.COMMUNITY_INSTANCE_ID,
     publicBaseUrl: options.communityBaseUrl ?? process.env.COMMUNITY_BASE_URL,
     seeds: options.communitySeeds ?? parseSeeds(process.env.COMMUNITY_SEEDS),
+    trackers: options.communityTrackers ?? parseSeeds(process.env.COMMUNITY_TRACKERS),
+    trackersUrl: options.communityTrackersUrl ?? process.env.COMMUNITY_TRACKERS_URL,
+    network: options.communityNetwork,
     gossipIntervalMs: options.communityGossipIntervalMs ?? 300_000,
     publishIntervalMs: options.communityPublishIntervalMs ?? 300_000,
     maxPeers: 100,

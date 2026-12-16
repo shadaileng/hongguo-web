@@ -1,4 +1,5 @@
 import type {
+  CommunityAnnounce,
   CommunityDataset,
   CommunityFeedItem,
   CommunityNodeInfo,
@@ -58,6 +59,8 @@ export interface CommunityOptions {
   instanceId?: string;
   publicBaseUrl?: string;
   seeds: string[];
+  trackers: string[];
+  trackersUrl?: string;
   gossipIntervalMs: number;
   publishIntervalMs: number;
   maxPeers: number;
@@ -75,6 +78,10 @@ export interface CommunityService {
   info(): CommunityNodeInfo;
   listPeers(): CommunityPeer[];
   announcePeer(baseUrl: string): Promise<void>;
+  selfAnnounce(): CommunityAnnounce | null;
+  receiveAnnounce(value: unknown): Promise<{ accepted: number; rejected: number }>;
+  listAnnouncements(): CommunityAnnounce[];
+  trackerUrls(): Promise<string[]>;
   getShareSettings(principal: CommunityPrincipal): CommunityShareSettings;
   updateConsent(
     principal: CommunityPrincipal,
@@ -101,6 +108,7 @@ export interface CommunityModule {
   wellKnownRouter: import('express').Router;
   info(): CommunityNodeInfo;
   config(): CommunityRuntimeConfig;
+  updateConfig(input: Partial<CommunityRuntimeConfig>): CommunityRuntimeConfig;
   gossipNow(): Promise<void>;
   publishNow(): Promise<void>;
   close(): void;

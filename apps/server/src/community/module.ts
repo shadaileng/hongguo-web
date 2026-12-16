@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { CommunityModule, CommunityOptions, CommunityService } from './ports.js';
+import { COMMUNITY_SWARM, signAnnounce, verifyAnnounce } from './announce.js';
 import { createCommunityKeyPair, signCommunityPayload } from './crypto.js';
 import { createCommunityNetwork } from './network.js';
 import {
@@ -11,7 +12,7 @@ import {
   verifyCommunityRecord,
 } from './records.js';
 import { createCommunityStore } from './store.js';
-import { CommunityError, type CommunityDataset, type CommunityNodeInfo, type CommunityPeer, type CommunityRuntimeConfig, type CommunityScope } from './types.js';
+import { CommunityError, type CommunityAnnounce, type CommunityDataset, type CommunityNodeInfo, type CommunityPeer, type CommunityRuntimeConfig, type CommunityScope } from './types.js';
 import { createCommunityRoutes } from './routes.js';
 
 const CAPABILITIES = ['discovery', 'publish', 'ingest', 'gossip'];
@@ -37,16 +38,26 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
   const store = createCommunityStore(options.dbFile);
   const instanceId = options.instanceId?.trim() || store.getInstanceId();
   store.setMeta('instance_id', instanceId);
-  if (!store.getMeta('instance_public_key')) {
-    store.setMeta('instance_public_key', randomBytes(32).toString('base64url'));
+  let publicKey = store.getMeta('instance_public_key');
+  let instancePrivateKeyEnc = store.getMeta('instance_private_key_enc');
+  if (!instancePrivateKeyEnc && options.authSecret) {
+    const keyPair = createCommunityKeyPair(options.authSecret);
+    publicKey = keyPair.publicKey;
+    instancePrivateKeyEnc = keyPair.privateKeyEnc;
+    store.setMeta('instance_public_key', publicKey);
+    store.setMeta('instance_private_key_enc', instancePrivateKeyEnc);
+  } else if (!publicKey) {
+    publicKey = randomBytes(32).toString('base64url');
+    store.setMeta('instance_public_key', publicKey);
   }
-  const publicKey = store.getMeta('instance_public_key');
   const appVersion = options.appVersion ?? '0.0.0';
   const schemaVersion = options.schemaVersion ?? '1.6.0';
 
   const defaults: CommunityRuntimeConfig = {
     enabled: options.enabled,
     seeds: Array.from(new Set(options.seeds.map(cleanBaseUrl).filter(Boolean))),
+    trackers: Array.from(new Set(options.trackers.map(cleanBaseUrl).filter(Boolean))),
+    trackersUrl: cleanBaseUrl(options.trackersUrl ?? ''),
     publicBaseUrl: cleanBaseUrl(options.publicBaseUrl ?? ''),
     gossipIntervalMs: options.gossipIntervalMs,
     publishIntervalMs: options.publishIntervalMs,
@@ -225,7 +236,55 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
 
   async function gossipNow(): Promise<void> {
     if (closed || !config.enabled) return;
+    const trackerList = await trackerUrls();
+    if (closed) return;
+    const self = selfAnnounce();
+
+    for (const tracker of trackerList) {
+      if (closed) return;
+      if (self) {
+        try {
+          await network.fetchJson(`${tracker}/api/community/tracker/announce`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ announce: self }),
+          }, 8192);
+        } catch {
+          logger.debug(`community: tracker announce failed — ${tracker}`);
+        }
+      }
+      try {
+        const value = await network.fetchJson(
+          `${tracker}/api/community/tracker/peers?swarm=${encodeURIComponent(COMMUNITY_SWARM)}`,
+          {},
+          65_536,
+        );
+        const records = Array.isArray(value)
+          ? value
+          : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).records)
+            ? (value as Record<string, unknown>).records as unknown[]
+            : [];
+        if (closed) return;
+        for (const candidate of records.slice(0, 50)) {
+          const announced = verifyAnnounce(candidate, now());
+          if (!announced || announced.instanceId === instanceId) continue;
+          try {
+            const remote = await fetchNodeInfo(announced.baseUrl);
+            if (closed) return;
+            if (remote.instanceId === announced.instanceId && remote.publicKey === announced.publicKey) {
+              store.upsertAnnouncement(announced, now());
+            }
+          } catch {
+            /* ignore invalid tracker records */
+          }
+        }
+      } catch {
+        logger.debug(`community: tracker scrape failed — ${tracker}`);
+      }
+    }
+
     const targets = Array.from(new Set([
+      ...trackerList,
       ...config.seeds,
       ...store.listPeers(Math.min(20, config.maxPeers)).map((peer) => peer.baseUrl),
     ]));
@@ -290,6 +349,83 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     return { ...base, signature };
   }
 
+  function selfAnnounce(): CommunityAnnounce | null {
+    if (closed || !config.enabled || !config.publicBaseUrl || !instancePrivateKeyEnc || !options.authSecret) {
+      return null;
+    }
+    return signAnnounce({
+      instanceId,
+      baseUrl: config.publicBaseUrl,
+      publicKey,
+      version: appVersion,
+      schemaVersion,
+      capabilities: CAPABILITIES,
+      timestamp: now(),
+      nonce: newNonce(),
+      ttl: config.recordTtlMs,
+    }, instancePrivateKeyEnc, options.authSecret);
+  }
+
+  async function receiveAnnounce(value: unknown): Promise<{ accepted: number; rejected: number }> {
+    if (closed) return { accepted: 0, rejected: 1 };
+    const record = verifyAnnounce(value, now());
+    if (!record || record.instanceId === instanceId || record.baseUrl === config.publicBaseUrl) {
+      return { accepted: 0, rejected: 1 };
+    }
+    try {
+      const remote = await fetchNodeInfo(record.baseUrl);
+      if (closed || remote.instanceId !== record.instanceId || remote.publicKey !== record.publicKey) {
+        return { accepted: 0, rejected: 1 };
+      }
+    } catch {
+      return { accepted: 0, rejected: 1 };
+    }
+    const nonceHash = createHash('sha256').update(record.nonce).digest('hex');
+    if (!store.addSeen(nonceHash, record.instanceId, record.instanceId, now() + config.recordTtlMs)) {
+      return { accepted: 0, rejected: 1 };
+    }
+    store.upsertAnnouncement(record, now());
+    return { accepted: 1, rejected: 0 };
+  }
+
+  async function trackerUrls(): Promise<string[]> {
+    const urls = new Set(config.trackers);
+    if (config.trackersUrl) {
+      try {
+        const value = await network.fetchJson(config.trackersUrl, {}, 65_536);
+        const candidates = Array.isArray(value)
+          ? value
+          : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).trackers)
+            ? (value as Record<string, unknown>).trackers as unknown[]
+            : [];
+        for (const item of candidates.slice(0, 50)) {
+          const url = typeof item === 'string'
+            ? item
+            : item && typeof item === 'object'
+              ? String((item as Record<string, unknown>).baseUrl ?? (item as Record<string, unknown>).url ?? '')
+              : '';
+          const clean = cleanBaseUrl(url);
+          if (clean && httpsUrl(clean)) urls.add(clean);
+        }
+        store.setMeta('tracker_list_cache', JSON.stringify(Array.from(urls)));
+        store.setMeta('tracker_list_fetched_at', String(now()));
+      } catch {
+        try {
+          const cached = JSON.parse(store.getMeta('tracker_list_cache') || '[]') as unknown;
+          if (Array.isArray(cached)) {
+            for (const item of cached) {
+              const clean = cleanBaseUrl(String(item ?? ''));
+              if (clean && httpsUrl(clean)) urls.add(clean);
+            }
+          }
+        } catch {
+          /* ignore malformed tracker cache */
+        }
+      }
+    }
+    return Array.from(urls).slice(0, 50);
+  }
+
   function httpsUrl(value: string): boolean {
     try {
       return new URL(value).protocol === 'https:';
@@ -308,6 +444,16 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     const seeds = Array.from(new Set(rawSeeds
       .map((value) => cleanBaseUrl(String(value ?? '')))
       .filter((value) => value && httpsUrl(value)))).slice(0, 20);
+    const rawTrackers = Array.isArray(input.trackers) ? input.trackers : config.trackers;
+    const trackers = Array.from(new Set(rawTrackers
+      .map((value) => cleanBaseUrl(String(value ?? '')))
+      .filter((value) => value && httpsUrl(value)))).slice(0, 50);
+    const rawTrackersUrl = input.trackersUrl !== undefined
+      ? cleanBaseUrl(String(input.trackersUrl ?? ''))
+      : config.trackersUrl;
+    if (rawTrackersUrl && !httpsUrl(rawTrackersUrl)) {
+      throw new CommunityError('trackerlist 地址必须使用 HTTPS', 400, 'input');
+    }
     const rawBase = input.publicBaseUrl !== undefined
       ? cleanBaseUrl(String(input.publicBaseUrl ?? ''))
       : config.publicBaseUrl;
@@ -315,6 +461,8 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     return {
       enabled: typeof input.enabled === 'boolean' ? input.enabled : config.enabled,
       seeds,
+      trackers,
+      trackersUrl: rawTrackersUrl,
       publicBaseUrl: rawBase,
       gossipIntervalMs: clampInt(
         input.gossipIntervalMs, config.gossipIntervalMs, 30_000, 3_600_000,
@@ -335,6 +483,10 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
       if (!clean || clean === config.publicBaseUrl) return;
       store.upsertPeer(await fetchNodeInfo(clean), now());
     },
+    selfAnnounce,
+    receiveAnnounce,
+    listAnnouncements: () => store.listAnnouncements(COMMUNITY_SWARM, Math.min(50, config.maxPeers), now()),
+    trackerUrls,
     getShareSettings(principal) {
       if (!principal) {
         return { available: false, enabled: false, alias: '', items: [] };
@@ -468,6 +620,7 @@ export function createCommunityModule(options: CommunityOptions): CommunityModul
     wellKnownRouter: routes.wellKnownRouter,
     info,
     config: configSnapshot,
+    updateConfig: service.updateConfig,
     gossipNow,
     publishNow,
     close() {

@@ -4,11 +4,28 @@ export type CommunityScope = 'off' | 'all' | 'selected';
 export interface CommunityRuntimeConfig {
   enabled: boolean;
   seeds: string[];
+  trackers: string[];
+  trackersUrl: string;
   publicBaseUrl: string;
   gossipIntervalMs: number;
   publishIntervalMs: number;
   recordTtlMs: number;
   maxPeers: number;
+}
+
+export interface CommunityAnnounce {
+  type: 'community.announce.v1';
+  swarm: 'hongguo-community-v1';
+  instanceId: string;
+  baseUrl: string;
+  publicKey: string;
+  version: string;
+  schemaVersion: string;
+  capabilities: string[];
+  timestamp: number;
+  nonce: string;
+  ttl: number;
+  signature: string;
 }
 
 export interface CommunityPeer {

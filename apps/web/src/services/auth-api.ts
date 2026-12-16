@@ -89,6 +89,8 @@ export interface CommunityShareSettings {
 export interface CommunityRuntimeConfig {
   enabled: boolean;
   seeds: string[];
+  trackers: string[];
+  trackersUrl: string;
   publicBaseUrl: string;
   gossipIntervalMs: number;
   publishIntervalMs: number;

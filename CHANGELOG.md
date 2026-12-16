@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.34.0] - 2026-12-16
+
+### Added
+
+- 社区模块新增签名 announce：每实例以 Ed25519 签名 `community.announce.v1`（swarm、实例 ID、对外地址、公钥、版本、能力、TTL 与 nonce），提供 `/api/community/tracker/announce` 接收与 `/api/community/tracker/peers` scrape 接口，通过校验的 announce 进入实例列表。
+- 新增动态 trackerlist：`COMMUNITY_TRACKERS` / `COMMUNITY_TRACKERS_URL` 配置与管理员后台字段，gossip 阶段从 HTTPS trackerlist 拉取实例并复用上次缓存；`CommunityNetworkPort` 注入点便于隔离测试。
+- 新增社区 announce 集成测试，覆盖签名校验、tracker scrape 与动态 trackerlist 扩展；server 测试 14/14 通过。
+
 ## [0.33.1] - 2026-12-16
 
 ### Fixed

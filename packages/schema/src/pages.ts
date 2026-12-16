@@ -1661,6 +1661,30 @@ export const adminPage: PageSchema = {
           {
             type: 'text-field',
             props: {
+              label: 'Tracker 列表',
+              value: '$data.community.config.trackersText',
+              placeholder: 'https://tracker-a.example.com,https://tracker-b.example.com',
+              hint: '逗号分隔的 HTTPS tracker 地址；每个实例都可作为 tracker。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'trackers', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: 'Trackerlist URL',
+              value: '$data.community.config.trackersUrl',
+              placeholder: 'https://example.com/community/trackers.json',
+              hint: '动态拉取 tracker 列表；失败时使用上次缓存。',
+            },
+            on: {
+              commit: { type: 'save-community-config', key: 'trackersUrl', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
               label: '对外 HTTPS 地址',
               value: '$data.community.config.publicBaseUrl',
               placeholder: 'https://your-domain.example.com',

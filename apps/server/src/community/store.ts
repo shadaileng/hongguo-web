@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type {
+  CommunityAnnounce,
   CommunityConsent,
   CommunityDataset,
   CommunityFeedItem,
@@ -41,6 +42,8 @@ export interface CommunityStore {
   getConfig(): CommunityRuntimeConfig | null;
   setConfig(value: CommunityRuntimeConfig): void;
   upsertPeer(peer: CommunityPeer, now: number): void;
+  upsertAnnouncement(record: CommunityAnnounce, now: number): void;
+  listAnnouncements(swarm: string, limit: number, now: number): CommunityAnnounce[];
   listPeers(limit: number): CommunityPeer[];
   prunePeers(now: number, ttlMs: number): void;
   getIdentity(ownerRef: string): CommunityIdentityRecord | undefined;
@@ -92,6 +95,21 @@ export function createCommunityStore(file: string): CommunityStore {
       schema_version TEXT NOT NULL,
       capabilities TEXT NOT NULL,
       last_seen INTEGER NOT NULL,
+      PRIMARY KEY (instance_id, base_url)
+    );
+    CREATE TABLE IF NOT EXISTS community_announcements (
+      instance_id TEXT NOT NULL,
+      base_url TEXT NOT NULL,
+      swarm TEXT NOT NULL,
+      public_key TEXT NOT NULL,
+      version TEXT NOT NULL,
+      schema_version TEXT NOT NULL,
+      capabilities TEXT NOT NULL,
+      timestamp INTEGER NOT NULL,
+      nonce TEXT NOT NULL,
+      ttl INTEGER NOT NULL,
+      signature TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
       PRIMARY KEY (instance_id, base_url)
     );
     CREATE TABLE IF NOT EXISTS community_identity (
@@ -184,6 +202,23 @@ export function createCommunityStore(file: string): CommunityStore {
       schema_version = excluded.schema_version,
       capabilities = excluded.capabilities,
       last_seen = excluded.last_seen
+  `);
+  const upsertAnnouncementStmt = db.prepare(`
+    INSERT INTO community_announcements
+      (instance_id, base_url, swarm, public_key, version, schema_version, capabilities,
+       timestamp, nonce, ttl, signature, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(instance_id, base_url) DO UPDATE SET
+      swarm = excluded.swarm,
+      public_key = excluded.public_key,
+      version = excluded.version,
+      schema_version = excluded.schema_version,
+      capabilities = excluded.capabilities,
+      timestamp = excluded.timestamp,
+      nonce = excluded.nonce,
+      ttl = excluded.ttl,
+      signature = excluded.signature,
+      expires_at = excluded.expires_at
   `);
   const upsertIdentityStmt = db.prepare(`
     INSERT INTO community_identity
@@ -321,6 +356,39 @@ export function createCommunityStore(file: string): CommunityStore {
         peer.instanceId, peer.baseUrl, peer.publicKey, peer.version,
         peer.schemaVersion, JSON.stringify(peer.capabilities), seenAt,
       );
+    },
+    upsertAnnouncement(record, seenAt) {
+      upsertAnnouncementStmt.run(
+        record.instanceId, record.baseUrl, record.swarm, record.publicKey,
+        record.version, record.schemaVersion, JSON.stringify(record.capabilities),
+        record.timestamp, record.nonce, record.ttl, record.signature, record.timestamp + record.ttl,
+      );
+      upsertPeerStmt.run(
+        record.instanceId, record.baseUrl, record.publicKey, record.version,
+        record.schemaVersion, JSON.stringify(record.capabilities), seenAt,
+      );
+    },
+    listAnnouncements(swarm, limit, at) {
+      const rows = db.prepare(
+        'SELECT * FROM community_announcements WHERE swarm = ? AND expires_at > ? ORDER BY timestamp DESC LIMIT ?',
+      ).all(swarm, at, limit) as Row[];
+      return rows.flatMap((row) => {
+        const capabilities = parseJson(row.capabilities, []);
+        return [{
+          type: 'community.announce.v1' as const,
+          swarm: text(row.swarm) as CommunityAnnounce['swarm'],
+          instanceId: text(row.instance_id),
+          baseUrl: text(row.base_url),
+          publicKey: text(row.public_key),
+          version: text(row.version),
+          schemaVersion: text(row.schema_version),
+          capabilities: Array.isArray(capabilities) ? capabilities.map(String) : [],
+          timestamp: num(row.timestamp),
+          nonce: text(row.nonce),
+          ttl: num(row.ttl),
+          signature: text(row.signature),
+        }];
+      });
     },
     listPeers(limit) {
       const rows = db.prepare(
@@ -484,6 +552,7 @@ export function createCommunityStore(file: string): CommunityStore {
       return result.changes > 0;
     },
     prune(at) {
+      db.prepare('DELETE FROM community_announcements WHERE expires_at <= ?').run(at);
       db.prepare('DELETE FROM community_records WHERE expires_at <= ?').run(at);
       db.prepare('DELETE FROM community_revocations WHERE expires_at <= ?').run(at);
       db.prepare('DELETE FROM community_seen WHERE expires_at <= ?').run(at);

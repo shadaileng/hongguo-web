@@ -422,7 +422,7 @@ export function useSchemaActions(
           const data = ctx.value.data as Record<string, unknown>;
           const community = data.community as Record<string, unknown> | undefined;
           const current = community?.config as Record<string, unknown> | undefined;
-          const { seedsText: _seedsText, ...base } = current ?? {};
+          const { seedsText: _seedsText, trackersText: _trackersText, ...base } = current ?? {};
           const patch: Record<string, unknown> = { ...base };
           if (key === 'enabled') patch.enabled = Boolean(raw);
           else if (key === 'seeds') {
@@ -430,7 +430,13 @@ export function useSchemaActions(
               .split(',')
               .map((value) => value.trim())
               .filter(Boolean);
-          } else if (key === 'publicBaseUrl') patch.publicBaseUrl = String(raw ?? '').trim();
+          } else if (key === 'trackers') {
+            patch.trackers = String(raw ?? '')
+              .split(',')
+              .map((value) => value.trim())
+              .filter(Boolean);
+          } else if (key === 'trackersUrl') patch.trackersUrl = String(raw ?? '').trim();
+          else if (key === 'publicBaseUrl') patch.publicBaseUrl = String(raw ?? '').trim();
           else if (key === 'gossipIntervalMs' || key === 'publishIntervalMs') {
             patch[key] = Number(raw);
           }
