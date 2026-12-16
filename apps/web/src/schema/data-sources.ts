@@ -431,7 +431,11 @@ export const dataSources: DataSourceRegistry = {
       return {
         allowed: true,
         error: '',
-        config: { ...config, seedsText: config.seeds.join(',') },
+        config: {
+          ...config,
+          seedsText: config.seeds.join(','),
+          trackersText: config.trackers.join(','),
+        },
       };
     } catch (error) {
       return {

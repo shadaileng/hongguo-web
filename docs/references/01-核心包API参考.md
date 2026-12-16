@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.31 |
+> | 文档版本 | v1.0.32 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-15 |
+> | 最后更新 | 2026-12-16 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-16 | v1.0.32 | §11.9 新增 tracker announce/scrape 接口与动态 trackerlist 配置字段（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-16 | v1.0.31 | §11.9 新增管理员社区配置读写接口；§9.3 新增 `save-community-config` 动作（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-15 | v1.0.30 | §11.9 新增社区发现、授权发布、签名接收与撤销 REST 契约；§9.3 新增社区共享动作（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-14 | v1.0.29 | §11.8 `localHash` 覆盖 `version`/`since` 回退路径；`unchanged` 响应写回云端游标（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
@@ -615,6 +616,8 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | GET | `/api/community/instances` | — | `{ self, items }` |
 | GET | `/api/community/peers` | — | `{ self, peers }` |
 | POST | `/api/community/peers` | `{ self, peers }` | `{ ok, added }` |
+| POST | `/api/community/tracker/announce` | `{ announce }` | `{ accepted, rejected }` |
+| GET | `/api/community/tracker/peers` | `swarm` | `{ swarm, records }` |
 | POST | `/api/community/ingest` | `{ records }` | `{ accepted, rejected }` |
 | GET | `/api/community/feed` | `dataset`、`limit` | `{ items }` |
 | GET | `/api/me/community-share` | 登录 + CSRF | `{ available, enabled, alias, items }` |

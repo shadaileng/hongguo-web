@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { COMMUNITY_SWARM } from './announce.js';
 import type {
   CommunityIdentityPort,
   CommunityPrincipal,
@@ -116,6 +117,20 @@ export function createCommunityRoutes(
     }
     res.json({ ok: true, added });
   }));
+
+  router.post('/tracker/announce', asyncHandler(async (req, res) => {
+    const announce = req.body?.announce ?? req.body;
+    res.json(await service.receiveAnnounce(announce));
+  }));
+
+  router.get('/tracker/peers', (req, res) => {
+    const swarm = String(req.query.swarm ?? '');
+    if (swarm && swarm !== COMMUNITY_SWARM) {
+      res.json({ swarm, records: [] });
+      return;
+    }
+    res.json({ swarm: COMMUNITY_SWARM, records: service.listAnnouncements() });
+  });
 
   router.post('/ingest', (req, res) => {
     const records = Array.isArray(req.body?.records) ? req.body.records : [];

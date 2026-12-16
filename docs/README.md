@@ -83,15 +83,15 @@ docs/
 | 上游全链路故障播放降级方案 | v1.1.0 | 方案 | [plans/23](./plans/23-上游全链路故障播放降级方案.md) | 取源全失败保住旧播放源、集数降级不覆盖完整列表、BFF stale-if-error；官网风控页下签名分集列表兜底与连播 stale 复用 | 🏁 已完成 |
 | ModelScope 创空间部署方案 | v1.1.4 | 方案 | [plans/24](./plans/24-ModelScope创空间部署方案.md) | 参考 TennisDiary：单镜像 Web+BFF 上魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`）；代码/CI 已就绪，线上部署与验收待执行 | 🚧 进行中 |
 | 收藏历史同步不丢失方案 | v1.7.3 | 方案 | [plans/25](./plans/25-收藏历史同步不丢失方案.md) | 多端并集合并、删除墓碑不复活；云端/本地双 hash 通用分叉检测覆盖 version/since 回退，历史合并保留最近观看时间 | 🚧 进行中 |
-| 社区发现与共享模块方案 | v1.2.0 | 方案 | [plans/26](./plans/26-社区发现与共享模块方案.md) | 多种子 HTTPS Gossip 主动发现；独立社区模块；用户授权的收藏/历史发布与撤销；配置支持持久化与管理员热更新（线上种子待配置） | 🚧 进行中 |
+| 社区发现与共享模块方案 | v1.4.0 | 方案 | [plans/26](./plans/26-社区发现与共享模块方案.md) | 多种子 HTTPS Gossip + 动态 trackerlist；每实例 rendezvous、签名 announce/scrape；用户授权发布与撤销；配置热更新 | 🚧 进行中 |
 | 总体架构与模块划分 | v1.6.4 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`、注册/用户模块与 Umzug 迁移调度）、端口适配器、Schema 运行时与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.1.6 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建项目的分阶段步骤、配置原文、注册页/SCHEMA 1.6.0、用户删除与 Umzug 异步迁移 | 🚧 进行中 |
 | 本地开发与运行 | v1.4.52 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、用户模块环境变量、播放链路日志、`check:chain` 诊断、分集补全与 SDK 材料排障、媒体代理与前端 Toast 排障 | 🚧 进行中 |
-| Docker 部署与 Compose 管理 | v1.5.1 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、用户模块与社区模块配置、`/data` 持久化（含 `user.sqlite` / `community.sqlite` 与迁移版本表）、SDK 材料预置与排障、ModelScope 创空间部署 | 🚧 进行中 |
+| Docker 部署与 Compose 管理 | v1.5.2 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、用户模块与社区模块配置（含 trackerlist）、`/data` 持久化（含 `user.sqlite` / `community.sqlite` 与迁移版本表）、SDK 材料预置与排障、ModelScope 创空间部署 | 🚧 进行中 |
 | SDK 材料来源与预置 | v1.1.1 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验、部署预置与 APK 解析交叉引用 | 🚧 进行中 |
 | 功能说明书 | v1.2.5 | 手册 | [guides/04](./guides/04-功能说明书.md) | 12 个页面功能、注册/登录回车提交与加载反馈、账号/后台管理与用户删除、数据库迁移、收藏/历史同步与播放链路 | 🚧 进行中 |
-| 核心包 API 参考 | v1.0.31 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`（含注册/用户删除/迁移/社区共享动作）、BFF REST（用户/同步/管理员/迁移/社区接口）与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.20.17 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、用户模块/迁移管理、播放链路可追踪性、相关视频联网查找降级、收藏/历史同步可靠性、历史封面集数角标、详情页续播入口、ModelScope 部署与社区发现/共享实现跟踪 | 🚧 持续维护 |
+| 核心包 API 参考 | v1.0.32 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`（含注册/用户删除/迁移/社区共享动作）、BFF REST（用户/同步/管理员/迁移/社区/tracker 接口）与上游字段 | 🚧 进行中 |
+| 原项目移植进度跟踪 | v1.20.19 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、用户模块/迁移管理、播放链路可追踪性、相关视频联网查找降级、收藏/历史同步可靠性、历史封面集数角标、详情页续播入口、ModelScope 部署与社区发现/共享实现跟踪 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 | 红果 APK 功能说明书（静态解析） | v1.2.3 | 参考 | [references/05](./references/05-红果APK功能说明书.md) | craft-anything-cli 静态解析 + `book_pack_fields` / `getPlan` 两个接口的直调确认与字段说明 | 🚧 进行中 |
@@ -255,6 +255,8 @@ docs/
 | 0.32.1 | v1.120.0 | 修复数据中心 IP 命中官网风控页导致的 `/api/detail` 502：签名分集列表兜底 + 连播刷新失败复用缓存；全仓 206/206 |
 | 0.33.0 | v1.121.0 | BFF 启动时加载 `.env` 作为环境变量兜底（显式变量优先、就近文件优先），本地 TOTP 无需手动导出 `AUTH_SECRET`；全仓 209/209 |
 | 0.33.1 | v1.122.0 | 修复魔搭 Dockerfile 漏设 `COMMUNITY_DB` 导致启动 `EACCES`，社区库落 `/mnt/workspace/community.sqlite` |
+| 0.33.1 | v1.123.0 | plans/26 补充动态 trackerlist、每实例 rendezvous、签名 announce/scrape 后续规划（未实现） |
+| 0.34.0 | v1.124.0 | 实现动态 trackerlist、每实例 tracker announce/scrape、实例级签名与后台配置；全仓测试通过 |
 
 ## 执行进度
 
@@ -513,6 +515,7 @@ docs/
 | 26 社区发现与共享模块方案 | 11. 补单测、集成测试与全量验证 | 🏁 |
 | 26 社区发现与共享模块方案 | 12. 更新 `AGENTS.md`、`guides/02`、references 01/02、README 与侧边栏 | 🏁 |
 | 26 社区发现与共享模块方案 | 13. 社区配置持久化与管理员后台热更新 | 🏁 |
+| 26 社区发现与共享模块方案 | 14. 动态 trackerlist / 每实例 rendezvous / 签名 announce | 🏁 |
 
 ## 约定
 

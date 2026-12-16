@@ -3,6 +3,9 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
+import { COMMUNITY_SWARM, signAnnounce } from '../src/community/announce.js';
+import { createCommunityKeyPair } from '../src/community/crypto.js';
+import type { CommunityNetworkPort } from '../src/community/index.js';
 
 interface ShareSettings {
   available: boolean;
@@ -186,5 +189,106 @@ test('社区模块：用户授权发布、签名接收、撤销与身份验证',
     await new Promise<void>((resolve) => server.close(() => resolve()));
     ctx.community?.close();
     ctx.user?.close();
+  }
+});
+
+test('社区模块：签名 announce、tracker scrape 与动态 trackerlist 扩展', async () => {
+  const remoteKeys = createCommunityKeyPair('remote-auth-secret');
+  const remoteInfo = {
+    name: 'hongguo-drama-web',
+    protocol: COMMUNITY_SWARM,
+    instanceId: 'remote-instance',
+    publicKey: remoteKeys.publicKey,
+    version: '0.32.0',
+    schemaVersion: '1.7.0',
+    capabilities: ['discovery'],
+  };
+  const dynamicInfo = {
+    name: 'hongguo-drama-web',
+    protocol: COMMUNITY_SWARM,
+    instanceId: 'dynamic-instance',
+    publicKey: 'dynamic-public-key',
+    version: '0.32.0',
+    schemaVersion: '1.7.0',
+    capabilities: ['discovery'],
+  };
+  const nodeInfoByHost: Record<string, unknown> = {
+    'remote.example.com': remoteInfo,
+    'dynamic.example.com': dynamicInfo,
+  };
+
+  const network: CommunityNetworkPort = {
+    async fetchJson(url, init = {}) {
+      const parsed = new URL(url);
+      if (url === 'https://list.example.com/trackers.json') {
+        return { trackers: ['https://dynamic.example.com'] };
+      }
+      if (parsed.pathname === '/api/community/nodeinfo') {
+        const info = nodeInfoByHost[parsed.hostname];
+        if (!info) throw new Error('unknown node');
+        return info;
+      }
+      if (parsed.pathname === '/api/community/tracker/announce') return { accepted: 1, rejected: 0 };
+      if (parsed.pathname === '/api/community/tracker/peers') return { swarm: COMMUNITY_SWARM, records: [] };
+      if (parsed.pathname === '/api/community/peers') return { self: null, peers: [] };
+      throw new Error(`unexpected network call: ${url}`);
+    },
+  };
+
+  const ctx = await createApp({
+    authEnabled: false,
+    userDb: ':memory:',
+    communityEnabled: true,
+    communityDb: ':memory:',
+    communityNetwork: network,
+    communityGossipIntervalMs: 3_600_000,
+    communityPublishIntervalMs: 3_600_000,
+    enableRateLimit: false,
+    signedPlaybackEnabled: false,
+    pythonDecoderEnabled: false,
+  });
+  const server = ctx.app.listen(0);
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  try {
+    const announce = signAnnounce({
+      instanceId: remoteInfo.instanceId,
+      baseUrl: 'https://remote.example.com',
+      publicKey: remoteKeys.publicKey,
+      version: remoteInfo.version,
+      schemaVersion: remoteInfo.schemaVersion,
+      capabilities: remoteInfo.capabilities,
+      timestamp: Date.now(),
+      nonce: 'tracker-test-nonce',
+      ttl: 600_000,
+    }, remoteKeys.privateKeyEnc, 'remote-auth-secret');
+
+    const accepted = await (await fetch(`${base}/api/community/tracker/announce`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ announce }),
+    })).json() as { accepted: number; rejected: number };
+    assert.deepEqual(accepted, { accepted: 1, rejected: 0 });
+
+    const scraped = await (await fetch(
+      `${base}/api/community/tracker/peers?swarm=${encodeURIComponent(COMMUNITY_SWARM)}`,
+    )).json() as { records: typeof announce[] };
+    assert.equal(scraped.records.length, 1);
+    assert.equal(scraped.records[0].instanceId, remoteInfo.instanceId);
+    assert.equal(scraped.records[0].signature, announce.signature);
+
+    ctx.community!.updateConfig({ trackersUrl: 'https://list.example.com/trackers.json' });
+    await ctx.community!.gossipNow();
+
+    const peers = await (await fetch(`${base}/api/community/instances`)).json() as {
+      items: Array<{ baseUrl: string }>;
+    };
+    const baseUrls = peers.items.map((item) => item.baseUrl);
+    assert.ok(baseUrls.includes('https://remote.example.com'), 'announce peer 应进入实例列表');
+    assert.ok(baseUrls.includes('https://dynamic.example.com'), '动态 trackerlist 发现的实例应进入列表');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    ctx.community?.close();
   }
 });

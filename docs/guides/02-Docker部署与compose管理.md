@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|:------|
 > | 文档编号 | 02 |
-> | 文档版本 | v1.5.1 |
+> | 文档版本 | v1.5.2 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-15 |
+> | 最后更新 | 2026-12-16 |
 > | 对应功能/内容 | 单镜像 Docker 部署、docker-compose 编排、环境变量、数据卷、SDK 材料预置、社区模块持久化、运维与排障、国内软件源加速、ModelScope 创空间部署 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-16 | v1.5.2 | 新增 `COMMUNITY_TRACKERS` / `COMMUNITY_TRACKERS_URL` 与动态 trackerlist 说明（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-16 | v1.5.1 | 说明社区配置为首次默认值 + 持久化 + 管理员热更新（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-15 | v1.5.0 | 新增社区模块环境变量与 `community.sqlite` 持久化说明（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-11 | v1.4.2 | §11.5 补充首次创建空间后 `git push` 非快进拒绝的原因与自动恢复行为（[24 号方案](../plans/24-ModelScope创空间部署方案.md)） |
@@ -131,6 +132,8 @@ Compose 的 `environment` 是最终生效值；`.env` 只影响其中 `${VAR:-�
 | `AUTH_SECRET` | 空 | TOTP 密钥加密主密钥；留空时仅提供账号密码登录，TOTP 绑定不可用；社区共享的私钥加密也依赖它 |
 | `COMMUNITY_ENABLED` | `false` | 社区模块总开关；`true`/`1` 开启实例发现与授权发布 |
 | `COMMUNITY_SEEDS` | 空 | 逗号分隔 HTTPS 种子地址，例如 `https://a.ms.show,https://b.example.com` |
+| `COMMUNITY_TRACKERS` | 空 | 逗号分隔 HTTPS tracker 实例地址；每个实例都可作为 tracker |
+| `COMMUNITY_TRACKERS_URL` | 空 | 动态 `trackers.json` 地址；拉取失败时回退到上次缓存 |
 | `COMMUNITY_BASE_URL` | 空 | 当前实例对外可访问的 HTTPS 地址；用于向其他 peer 宣告自己 |
 | `COMMUNITY_INSTANCE_ID` | 空 | 可选；留空时首次启动生成并持久化 UUID |
 
@@ -308,7 +311,7 @@ pnpm run deploy:modelscope                # 正式发布
 Docker 类型创空间不读取 `ms_deploy.json` 的 `environment_variables`，脚本通过 `POST /openapi/v1/studios/{owner}/{studio}/secrets` 注入：
 
 - 必填：`AUTH_SECRET`（TOTP 密钥加密主密钥）。
-- 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`、`COMMUNITY_ENABLED`、`COMMUNITY_SEEDS`、`COMMUNITY_BASE_URL`、`COMMUNITY_INSTANCE_ID`。
+- 可选覆盖：`AUTH_ENABLED`、`ALLOW_REGISTRATION`、`SIGNED_PLAYBACK_ENABLED`、`PYTHON_DECODER_ENABLED`、`PLAY_RETRY_ENABLED`、`LOG_LEVEL`、`TZ`、`ALLOWED_ORIGINS`、`COMMUNITY_ENABLED`、`COMMUNITY_SEEDS`、`COMMUNITY_TRACKERS`、`COMMUNITY_TRACKERS_URL`、`COMMUNITY_BASE_URL`、`COMMUNITY_INSTANCE_ID`。
 
 生成 `AUTH_SECRET`（256 位随机值）：
 
