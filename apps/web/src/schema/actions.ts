@@ -371,6 +371,43 @@ export function useSchemaActions(
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '删除失败'));
           break;
         }
+        case 'community-consent': {
+          const query = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const dataset = String(query.dataset ?? '');
+          if (dataset !== 'library.favorite' && dataset !== 'library.history') break;
+          const rawValue = resolveValue(item.value, merged, ctx.value);
+          const enabled = Boolean(rawValue ?? (event as { value?: unknown } | undefined)?.value);
+          const data = ctx.value.data as Record<string, unknown>;
+          const settings = data.communityShare as Record<string, unknown> | undefined;
+          const alias = String(settings?.alias ?? '');
+          void authApi
+            .communityConsent(dataset, enabled, enabled ? 'all' : 'off', alias, auth.csrfToken)
+            .then(() => toast.success(enabled ? '已开启社区共享' : '已关闭社区共享'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '共享设置失败'))
+            .finally(() => void reload());
+          break;
+        }
+        case 'community-alias': {
+          const value = resolveValue(item.value, merged, ctx.value) ?? (event as { value?: unknown } | undefined)?.value;
+          const alias = String(value ?? '').trim().slice(0, 40);
+          void authApi
+            .communityAlias(alias, auth.csrfToken)
+            .then(() => toast.success('社区昵称已更新'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '昵称更新失败'))
+            .finally(() => void reload());
+          break;
+        }
+        case 'community-revoke': {
+          const query = resolveValue<Record<string, unknown>>(item.query ?? {}, merged, ctx.value);
+          const dataset = String(query.dataset ?? '');
+          if (dataset !== 'library.favorite' && dataset !== 'library.history') break;
+          void authApi
+            .communityRevoke(dataset, auth.csrfToken)
+            .then(() => toast.success('已撤销社区共享'))
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : '撤销失败'))
+            .finally(() => void reload());
+          break;
+        }
         case 'back':
           router.back();
           break;

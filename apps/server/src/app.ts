@@ -21,6 +21,8 @@ import {
 } from '@hongguo/core/node';
 import { SCHEMA_VERSION, pageSchemas } from '@hongguo/schema';
 import { createSignedPlaybackBridge } from './signed-playback.js';
+import { createCommunityModule, type CommunityModule } from './community/index.js';
+import { createCommunityBridge } from './community-bridge.js';
 import type { PythonDecoder } from './python-decoder.js';
 import { MigrationError } from './migrations.js';
 import { AuthError, createUserModule, type UserModule } from './user/index.js';
@@ -45,6 +47,14 @@ export interface AppOptions {
   authEnabled?: boolean;
   /** Disable public registration with `ALLOW_REGISTRATION=false`. */
   allowRegistration?: boolean;
+  /** Community module is opt-in; defaults to `COMMUNITY_ENABLED`. */
+  communityEnabled?: boolean;
+  communityDb?: string;
+  communitySeeds?: string[];
+  communityBaseUrl?: string;
+  communityInstanceId?: string;
+  communityGossipIntervalMs?: number;
+  communityPublishIntervalMs?: number;
 }
 
 export interface AppContext {
@@ -52,6 +62,7 @@ export interface AppContext {
   api: HongguoApi;
   pythonDecoder?: PythonDecoder;
   user?: UserModule;
+  community?: CommunityModule;
 }
 
 const logger = createConsoleLogger('[bff]');
@@ -74,6 +85,19 @@ function envFlag(value: string | undefined, fallback: boolean): boolean {
   if (value === '0' || value === 'false') return false;
   if (value === '1' || value === 'true') return true;
   return fallback;
+}
+
+function parseSeeds(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+function defaultCommunityDb(): string {
+  return existsSync('/data')
+    ? '/data/community.sqlite'
+    : path.resolve(process.cwd(), 'data/community.sqlite');
 }
 
 /**
@@ -168,6 +192,24 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
     enabled: options.authEnabled !== false && envFlag(process.env.AUTH_ENABLED, true),
     allowRegistration: options.allowRegistration !== false && envFlag(process.env.ALLOW_REGISTRATION, true),
   });
+  const bridge = createCommunityBridge(user ?? null);
+  const communityEnabled = options.communityEnabled ?? envFlag(process.env.COMMUNITY_ENABLED, false);
+  const community = createCommunityModule({
+    enabled: communityEnabled,
+    dbFile: options.communityDb ?? process.env.COMMUNITY_DB ?? defaultCommunityDb(),
+    authSecret: options.authSecret ?? process.env.AUTH_SECRET,
+    appVersion: process.env.APP_VERSION ?? '0.31.3',
+    schemaVersion: SCHEMA_VERSION,
+    instanceId: options.communityInstanceId ?? process.env.COMMUNITY_INSTANCE_ID,
+    publicBaseUrl: options.communityBaseUrl ?? process.env.COMMUNITY_BASE_URL,
+    seeds: options.communitySeeds ?? parseSeeds(process.env.COMMUNITY_SEEDS),
+    gossipIntervalMs: options.communityGossipIntervalMs ?? 300_000,
+    publishIntervalMs: options.communityPublishIntervalMs ?? 300_000,
+    maxPeers: 100,
+    recordTtlMs: 604_800_000,
+    logger,
+    ...bridge,
+  });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -184,6 +226,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
+  app.use(community.wellKnownRouter);
   if (user) app.use(user.attachUser);
   app.use(express.json({ limit: '32kb' }));
   // Strong ETags + conditional requests (If-None-Match → 304) on every JSON
@@ -225,6 +268,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
       pythonDecoder: signed.pythonDecoder?.enabled ?? false,
       auth: Boolean(user),
       totp: user?.totpAvailable ?? false,
+      community: communityEnabled,
     });
   });
 
@@ -379,6 +423,9 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
     apiRouter.use('/admin', user.adminRouter);
   }
 
+  apiRouter.use('/community', community.router);
+  apiRouter.use('/me', community.meRouter);
+
   app.use('/api', apiRouter);
 
   // Serve the built web app when present (single-process deployment).
@@ -437,5 +484,11 @@ export async function createApp(options: AppOptions = {}): Promise<AppContext> {
     });
   });
 
-  return { app, api, pythonDecoder: signed.pythonDecoder, user: user ?? undefined };
+  return {
+    app,
+    api,
+    pythonDecoder: signed.pythonDecoder,
+    user: user ?? undefined,
+    community,
+  };
 }

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.32.0] - 2026-12-16
+
+### Added
+
+- 新增与用户模块解耦的社区模块：多种子 HTTPS Gossip 实例发现、NodeInfo 风格元数据、`community.sqlite` 独立存储、Ed25519 签名记录、用户授权的收藏/历史发布、撤销与防重放。
+- 新增社区页 `/community` 与账号页共享开关：用户可独立决定是否共享收藏/历史、设置社区昵称并撤销授权；`SCHEMA_VERSION` 升至 1.7.0。
+- 新增服务端社区模块集成测试与社区页 Schema 测试，全仓测试增至 203/203。
+
 ## [0.31.3] - 2026-12-14
 
 ### Fixed

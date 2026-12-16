@@ -1341,8 +1341,11 @@ export const accountPage: PageSchema = {
   id: 'account',
   route: '/account',
   title: '账号',
-  description: '查看登录状态、绑定 TOTP 动态码登录、手动同步收藏与历史。',
-  data: [{ id: 'auth', source: 'auth.read', params: {} }],
+  description: '查看登录状态、绑定 TOTP 动态码登录、手动同步收藏与历史，并管理社区共享授权。',
+  data: [
+    { id: 'auth', source: 'auth.read', params: {} },
+    { id: 'communityShare', source: 'community.shareSettings', params: {}, optional: true },
+  ],
   layout: {
     type: 'page',
     children: [
@@ -1409,6 +1412,77 @@ export const accountPage: PageSchema = {
             props: { label: '关闭 TOTP 登录', variant: 'danger', disabled: '$data.auth.pending' },
             when: { path: 'data.auth.user.totpEnabled', op: 'eq', value: true },
             on: { click: { type: 'totp-disable' } },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: {
+          title: '社区共享',
+          description: '由你决定是否把收藏或观看历史发布到社区；不会公开用户名、账号 ID 或精确观看时间。',
+        },
+        when: [
+          { path: 'data.auth.status', op: 'eq', value: 'authenticated' },
+          { path: 'data.communityShare.available', op: 'eq', value: true },
+        ],
+        children: [
+          {
+            type: 'toggle',
+            props: {
+              label: '共享我的收藏',
+              hint: '发布收藏剧列表；可随时撤销。',
+              value: '$data.communityShare.favoriteEnabled',
+            },
+            on: {
+              change: {
+                type: 'community-consent',
+                query: { dataset: 'library.favorite' },
+                value: '{$event.value}',
+              },
+            },
+          },
+          {
+            type: 'toggle',
+            props: {
+              label: '共享我的观看历史',
+              hint: '只发布剧集与按天分桶的时间，不发布具体集数。',
+              value: '$data.communityShare.historyEnabled',
+            },
+            on: {
+              change: {
+                type: 'community-consent',
+                query: { dataset: 'library.history' },
+                value: '{$event.value}',
+              },
+            },
+          },
+          {
+            type: 'text-field',
+            props: {
+              label: '社区昵称',
+              value: '$data.communityShare.alias',
+              placeholder: '观众',
+              hint: '仅用于社区展示，默认由随机短码生成。',
+            },
+            on: {
+              commit: { type: 'community-alias', value: '{$event.value}' },
+            },
+          },
+          {
+            type: 'button',
+            props: { label: '撤销收藏共享', variant: 'ghost' },
+            when: { path: 'data.communityShare.favoriteEnabled', op: 'eq', value: true },
+            on: {
+              click: { type: 'community-revoke', query: { dataset: 'library.favorite' } },
+            },
+          },
+          {
+            type: 'button',
+            props: { label: '撤销历史共享', variant: 'ghost' },
+            when: { path: 'data.communityShare.historyEnabled', op: 'eq', value: true },
+            on: {
+              click: { type: 'community-revoke', query: { dataset: 'library.history' } },
+            },
           },
         ],
       },
@@ -1551,6 +1625,79 @@ export const adminPage: PageSchema = {
   },
 };
 
+export const communityPage: PageSchema = {
+  id: 'community',
+  route: '/community',
+  title: '社区',
+  description: '发现同项目部署，并查看用户授权发布的收藏与观看历史。',
+  data: [
+    { id: 'instances', source: 'community.instances', params: {}, optional: true },
+    {
+      id: 'feed',
+      source: 'community.feed',
+      params: { dataset: '{$route.query.dataset}', limit: 50 },
+      optional: true,
+    },
+  ],
+  layout: {
+    type: 'page',
+    children: [
+      {
+        type: 'section',
+        props: { title: '已发现实例', description: '由多种子 HTTPS Gossip 发现的同项目部署。' },
+        children: [
+          {
+            type: 'data-table',
+            props: {
+              columns: [
+                { key: 'instanceId', label: '实例 ID' },
+                { key: 'version', label: '版本' },
+                { key: 'schemaVersion', label: 'Schema' },
+                { key: 'lastSeen', label: '最近在线' },
+              ],
+              rows: '$data.instances.items',
+              emptyMessage: '暂无已发现实例，请配置 COMMUNITY_SEEDS 后重试。',
+            },
+          },
+        ],
+      },
+      {
+        type: 'section',
+        props: { title: '社区动态', description: '只显示其他用户主动授权发布的数据。' },
+        children: [
+          {
+            type: 'select',
+            props: {
+              label: '数据集',
+              value: '$route.query.dataset',
+              options: [
+                { value: 'library.favorite', label: '收藏' },
+                { value: 'library.history', label: '观看历史' },
+              ],
+            },
+            on: {
+              change: { type: 'navigate', to: '/community', query: { dataset: '{$event.value}' } },
+            },
+          },
+          {
+            type: 'data-table',
+            props: {
+              columns: [
+                { key: 'subjectId', label: '社区用户' },
+                { key: 'instanceId', label: '来源实例' },
+                { key: 'title', label: '剧集' },
+                { key: 'bucketedAt', label: '日期' },
+              ],
+              rows: '$data.feed.items',
+              emptyMessage: '暂无社区动态，或当前实例的社区模块未开启。',
+            },
+          },
+        ],
+      },
+    ],
+  },
+};
+
 export const pageSchemas: PageSchema[] = [
   homePage,
   catalogPage,
@@ -1564,6 +1711,7 @@ export const pageSchemas: PageSchema[] = [
   registerPage,
   accountPage,
   adminPage,
+  communityPage,
 ];
 
 export function getPageSchema(id: string): PageSchema | undefined {

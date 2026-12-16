@@ -68,6 +68,47 @@ export interface MigrationResult {
   skipped: string[];
 }
 
+export interface CommunityShareItem {
+  ownerRef: string;
+  dataset: 'library.favorite' | 'library.history';
+  enabled: boolean;
+  scope: 'off' | 'all' | 'selected';
+  alias: string;
+  subjectId: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CommunityShareSettings {
+  available: boolean;
+  enabled: boolean;
+  alias: string;
+  items: CommunityShareItem[];
+}
+
+export interface CommunityInstance {
+  instanceId: string;
+  baseUrl: string;
+  version: string;
+  schemaVersion: string;
+  capabilities: string[];
+  lastSeen: number;
+}
+
+export interface CommunityFeedItem {
+  instanceId: string;
+  subjectId: string;
+  dataset: 'library.favorite' | 'library.history';
+  kind: 'favorite' | 'history';
+  seriesId: string;
+  title: string;
+  cover: string;
+  source: string;
+  bucketedAt: string;
+  op: 'upsert' | 'delete';
+  timestamp: number;
+}
+
 function baseUrl(): string {
   const settings = useSettingsStore(pinia);
   if (settings.mode !== 'bff') throw new Error('账号功能仅支持 BFF 模式');
@@ -156,6 +197,35 @@ export const authApi = {
     serverTime: number;
   }> {
     return post('/me/library', { deviceId, items, events, baseVersion, baseHash }, csrfToken);
+  },
+  communityShare(csrfToken?: string): Promise<CommunityShareSettings> {
+    return request('/me/community-share', {}, csrfToken);
+  },
+  communityConsent(
+    dataset: 'library.favorite' | 'library.history',
+    enabled: boolean,
+    scope: 'off' | 'all' | 'selected',
+    alias: string,
+    csrfToken: string,
+  ): Promise<CommunityShareSettings> {
+    return post('/me/community-share/consent', { dataset, enabled, scope, alias }, csrfToken);
+  },
+  communityAlias(alias: string, csrfToken: string): Promise<{ ok: boolean }> {
+    return post('/me/community-share/alias', { alias }, csrfToken);
+  },
+  communityRevoke(
+    dataset: 'library.favorite' | 'library.history',
+    csrfToken: string,
+  ): Promise<CommunityShareSettings> {
+    return post('/me/community-share/revoke', { dataset }, csrfToken);
+  },
+  communityInstances(): Promise<{ self: CommunityInstance; items: CommunityInstance[] }> {
+    return request('/community/instances');
+  },
+  communityFeed(dataset?: string, limit = 50): Promise<{ items: CommunityFeedItem[] }> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (dataset) query.set('dataset', dataset);
+    return request(`/community/feed?${query.toString()}`);
   },
   adminUsers(): Promise<{ items: AuthUser[] }> {
     return request('/admin/users');

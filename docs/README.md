@@ -83,15 +83,15 @@ docs/
 | 上游全链路故障播放降级方案 | v1.0.1 | 方案 | [plans/23](./plans/23-上游全链路故障播放降级方案.md) | 取源全失败保住旧播放源、集数降级不覆盖完整列表、BFF stale-if-error | 🏁 已完成 |
 | ModelScope 创空间部署方案 | v1.1.3 | 方案 | [plans/24](./plans/24-ModelScope创空间部署方案.md) | 参考 TennisDiary：单镜像 Web+BFF 上魔搭 Docker 创空间（7860 / Secrets / `/mnt/workspace`）；代码/CI 已就绪，线上部署与验收待执行 | 🚧 进行中 |
 | 收藏历史同步不丢失方案 | v1.7.3 | 方案 | [plans/25](./plans/25-收藏历史同步不丢失方案.md) | 多端并集合并、删除墓碑不复活；云端/本地双 hash 通用分叉检测覆盖 version/since 回退，历史合并保留最近观看时间 | 🚧 进行中 |
-| 社区发现与共享模块方案 | v1.0.0 | 方案 | [plans/26](./plans/26-社区发现与共享模块方案.md) | 多种子 HTTPS Gossip 主动发现；独立社区模块；用户授权的收藏/历史以 `instanceId + subjectId` 发布、撤销与展示 | 📋 待执行 |
+| 社区发现与共享模块方案 | v1.1.0 | 方案 | [plans/26](./plans/26-社区发现与共享模块方案.md) | 多种子 HTTPS Gossip 主动发现；独立社区模块；用户授权的收藏/历史以 `instanceId + subjectId` 发布、撤销与展示（本地实现完成，线上种子待配置） | 🚧 进行中 |
 | 总体架构与模块划分 | v1.6.4 | 架构 | [architecture/01](./architecture/01-总体架构与模块划分.md) | 分层、包职责（含 `@hongguo/signing`、注册/用户模块与 Umzug 迁移调度）、端口适配器、Schema 运行时与扩展点 | 🚧 进行中 |
 | 完整搭建实施指南 | v1.1.6 | 架构 | [architecture/02](./architecture/02-完整搭建实施指南.md) | 从零重建项目的分阶段步骤、配置原文、注册页/SCHEMA 1.6.0、用户删除与 Umzug 异步迁移 | 🚧 进行中 |
 | 本地开发与运行 | v1.4.51 | 指南 | [guides/01](./guides/01-本地开发与运行.md) | 安装、构建、双模式运行、签名开关、用户模块环境变量、播放链路日志、`check:chain` 诊断、分集补全与 SDK 材料排障、媒体代理与前端 Toast 排障 | 🚧 进行中 |
-| Docker 部署与 Compose 管理 | v1.4.2 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、用户模块环境变量、`/data` 持久化（含 `user.sqlite` 与迁移版本表）、SDK 材料预置与排障、ModelScope 创空间部署 | 🚧 进行中 |
+| Docker 部署与 Compose 管理 | v1.5.0 | 指南 | [guides/02](./guides/02-Docker部署与compose管理.md) | 多阶段镜像、compose 编排、用户模块与社区模块环境变量、`/data` 持久化（含 `user.sqlite` / `community.sqlite` 与迁移版本表）、SDK 材料预置与排障、ModelScope 创空间部署 | 🚧 进行中 |
 | SDK 材料来源与预置 | v1.1.1 | 指南 | [guides/03](./guides/03-SDK材料来源与预置.md) | `libmetasec_ml.so` 来源、zlink 动态下载、hash 校验、部署预置与 APK 解析交叉引用 | 🚧 进行中 |
 | 功能说明书 | v1.2.5 | 手册 | [guides/04](./guides/04-功能说明书.md) | 12 个页面功能、注册/登录回车提交与加载反馈、账号/后台管理与用户删除、数据库迁移、收藏/历史同步与播放链路 | 🚧 进行中 |
-| 核心包 API 参考 | v1.0.24 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`（含注册/用户删除/迁移动作）、BFF REST（用户/同步/管理员/迁移接口）与上游字段 | 🚧 进行中 |
-| 原项目移植进度跟踪 | v1.20.13 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、用户模块/迁移管理、播放链路可追踪性、相关视频联网查找降级、收藏/历史同步可靠性、历史封面集数角标、详情页续播入口、ModelScope 部署与社区发现/共享规划跟踪 | 🚧 持续维护 |
+| 核心包 API 参考 | v1.0.30 | 参考 | [references/01](./references/01-核心包API参考.md) | `@hongguo/core`、`@hongguo/schema`（含注册/用户删除/迁移/社区共享动作）、BFF REST（用户/同步/管理员/迁移/社区接口）与上游字段 | 🚧 进行中 |
+| 原项目移植进度跟踪 | v1.20.14 | 参考 | [references/02](./references/02-原项目移植进度跟踪.md) | 原项目能力对照、移植状态、监测机制、用户模块/迁移管理、播放链路可追踪性、相关视频联网查找降级、收藏/历史同步可靠性、历史封面集数角标、详情页续播入口、ModelScope 部署与社区发现/共享实现跟踪 | 🚧 持续维护 |
 | 浏览器播放验收清单 | v1.0.0 | 参考 | [references/03](./references/03-浏览器播放验收清单.md) | 浏览器全片播放验收标准与通过结果 | 🏁 已完成 |
 | 项目交付状态报告 | v1.0.1 | 参考 | [references/04](./references/04-项目交付状态报告.md) | 全量验证结果、能力覆盖与已知限制 | 🏁 已完成 |
 | 红果 APK 功能说明书（静态解析） | v1.2.3 | 参考 | [references/05](./references/05-红果APK功能说明书.md) | craft-anything-cli 静态解析 + `book_pack_fields` / `getPlan` 两个接口的直调确认与字段说明 | 🚧 进行中 |
@@ -250,6 +250,7 @@ docs/
 | 0.31.2 | v1.115.0 | 新增双浏览器交替同步集成测试，覆盖双向新增、墓碑传播与 hash 收敛；全仓 200/200 |
 | 0.31.3 | v1.116.0 | 历史合并保留最近观看时间，收藏保留最早加入时间；全仓 201/201 |
 | 0.31.3 | v1.117.0 | 新增 plans/26：社区发现与共享模块方案（📋 待执行，尚未进入应用版本） |
+| 0.32.0 | v1.118.0 | plans/26 本地实现：独立社区模块、社区页、用户授权发布/撤销；SCHEMA_VERSION 1.7.0，测试 203/203 |
 
 ## 执行进度
 
@@ -493,18 +494,18 @@ docs/
 | 25 收藏历史同步不丢失方案 | 37. version/since 回退路径也发送 localHash，服务端按本地分叉返回全量；unchanged 写回云端游标 | 🏁 |
 | 25 收藏历史同步不丢失方案 | 38. 新增双浏览器交替同步集成测试，覆盖双向新增、墓碑传播与 hash 收敛 | 🏁 |
 | 25 收藏历史同步不丢失方案 | 39. 历史合并保留最近观看时间，收藏合并保留最早加入时间 | 🏁 |
-| 26 社区发现与共享模块方案 | 1. 建立 `apps/server/src/community/` 骨架与窄导出 | 📋 |
-| 26 社区发现与共享模块方案 | 2. 定义 `ports.ts` 与 fake port 单测夹具 | 📋 |
-| 26 社区发现与共享模块方案 | 3. 实现 `community.sqlite` 与独立迁移 | 📋 |
-| 26 社区发现与共享模块方案 | 4. 实现 `instanceId` / `subjectId` / Ed25519 / 私钥加密 | 📋 |
-| 26 社区发现与共享模块方案 | 5. 实现多种子 HTTPS Gossip、peer 列表与 well-known 发现 | 📋 |
-| 26 社区发现与共享模块方案 | 6. 实现用户授权接口与 `community-bridge` 装配 | 📋 |
-| 26 社区发现与共享模块方案 | 7. 实现增量发布器：事件游标 → 裁剪 → 签名 → 发布 | 📋 |
-| 26 社区发现与共享模块方案 | 8. 实现 `POST /api/community/ingest`：验签、去重、TTL、撤销 | 📋 |
-| 26 社区发现与共享模块方案 | 9. 实现 `GET /api/community/feed` 与 Web 社区页 Schema | 📋 |
-| 26 社区发现与共享模块方案 | 10. 账号页增加共享开关、范围选择与撤销入口 | 📋 |
-| 26 社区发现与共享模块方案 | 11. 补单测、集成测试与全量验证 | 📋 |
-| 26 社区发现与共享模块方案 | 12. 更新 `AGENTS.md`、`guides/02`、references 01/02、README 与侧边栏 | 📋 |
+| 26 社区发现与共享模块方案 | 1. 建立 `apps/server/src/community/` 骨架与窄导出 | 🏁 |
+| 26 社区发现与共享模块方案 | 2. 定义 `ports.ts` 与 fake port 单测夹具 | 🏁 |
+| 26 社区发现与共享模块方案 | 3. 实现 `community.sqlite` 与独立迁移 | 🏁 |
+| 26 社区发现与共享模块方案 | 4. 实现 `instanceId` / `subjectId` / Ed25519 / 私钥加密 | 🏁 |
+| 26 社区发现与共享模块方案 | 5. 实现多种子 HTTPS Gossip、peer 列表与 well-known 发现 | 🏁 |
+| 26 社区发现与共享模块方案 | 6. 实现用户授权接口与 `community-bridge` 装配 | 🏁 |
+| 26 社区发现与共享模块方案 | 7. 实现增量发布器：事件游标 → 裁剪 → 签名 → 发布 | 🏁 |
+| 26 社区发现与共享模块方案 | 8. 实现 `POST /api/community/ingest`：验签、去重、TTL、撤销 | 🏁 |
+| 26 社区发现与共享模块方案 | 9. 实现 `GET /api/community/feed` 与 Web 社区页 Schema | 🏁 |
+| 26 社区发现与共享模块方案 | 10. 账号页增加共享开关、范围选择与撤销入口 | 🏁 |
+| 26 社区发现与共享模块方案 | 11. 补单测、集成测试与全量验证 | 🏁 |
+| 26 社区发现与共享模块方案 | 12. 更新 `AGENTS.md`、`guides/02`、references 01/02、README 与侧边栏 | 🏁 |
 
 ## 约定
 

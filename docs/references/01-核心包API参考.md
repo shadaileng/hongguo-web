@@ -5,15 +5,16 @@
 > | 项目 | 内容 |
 > |------|------|
 > | 文档编号 | 01 |
-> | 文档版本 | v1.0.29 |
+> | 文档版本 | v1.0.30 |
 > | 文档状态 | 🚧 进行中 |
-> | 最后更新 | 2026-12-13 |
+> | 最后更新 | 2026-12-15 |
 > | 对应功能/内容 | `@hongguo/core` 导出面、`@hongguo/schema` 类型、BFF REST 契约、上游字段映射 |
 >
 > **变更历史**
 >
 > | 日期 | 版本 | 说明 |
 > |------|:----:|------|
+> | 2026-12-15 | v1.0.30 | §11.9 新增社区发现、授权发布、签名接收与撤销 REST 契约；§9.3 新增社区共享动作（[26 号方案](../plans/26-社区发现与共享模块方案.md)） |
 > | 2026-12-14 | v1.0.29 | §11.8 `localHash` 覆盖 `version`/`since` 回退路径；`unchanged` 响应写回云端游标（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
 > | 2026-12-14 | v1.0.28 | §11.8 `/api/me/library` 增加 `localHash` 参数，只有云端 hash 与本地快照 hash 都一致才返回 `unchanged`（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
 > | 2026-12-14 | v1.0.27 | §11.8 `/api/me/library` 增加 `hash` + `serverSeq` 拉取、`baseHash` 上行与 `deviceSeq` 响应；保留 `version`/`since` 回退（[25 号方案](../plans/25-收藏历史同步不丢失方案.md)） |
@@ -428,7 +429,8 @@ type SchemaActionType =
   | 'select-schema' | 'draft-schema' | 'save-schema' | 'reset-schema'
   | 'load-schema-remote' | 'toggle-fullscreen'
   | 'set-auth' | 'register' | 'login' | 'logout' | 'sync-library'
-  | 'totp-setup' | 'totp-enable' | 'totp-disable' | 'admin-remove' | 'admin-delete-user' | 'run-migrations';
+  | 'totp-setup' | 'totp-enable' | 'totp-disable' | 'admin-remove' | 'admin-delete-user' | 'run-migrations'
+  | 'community-consent' | 'community-alias' | 'community-revoke';
 
 interface SchemaAction {
   type: SchemaActionType;
@@ -607,6 +609,18 @@ const api = createBffClient({ baseUrl: 'http://localhost:8787', timeoutMs: 20_00
 | DELETE | `/api/admin/users/:id` | `id` + CSRF | `{ ok: true }` |
 | GET | `/api/admin/migrations` | — | `{ current, applied, pending }` |
 | POST | `/api/admin/migrations/run` | — + CSRF | `{ applied, skipped }` |
+| GET | `/.well-known/hongguo-node` | — | `{ links }` |
+| GET | `/api/community/nodeinfo` | — | `{ instanceId, publicKey, version, schemaVersion, capabilities }` |
+| GET | `/api/community/instances` | — | `{ self, items }` |
+| GET | `/api/community/peers` | — | `{ self, peers }` |
+| POST | `/api/community/peers` | `{ self, peers }` | `{ ok, added }` |
+| POST | `/api/community/ingest` | `{ records }` | `{ accepted, rejected }` |
+| GET | `/api/community/feed` | `dataset`、`limit` | `{ items }` |
+| GET | `/api/me/community-share` | 登录 + CSRF | `{ available, enabled, alias, items }` |
+| POST | `/api/me/community-share/consent` | `{ dataset, enabled, scope, alias }` + CSRF | 共享设置 |
+| POST | `/api/me/community-share/alias` | `{ alias }` + CSRF | `{ ok: true }` |
+| POST | `/api/me/community-share/selection` | `{ dataset, seriesIds }` + CSRF | `{ ok, count }` |
+| POST | `/api/me/community-share/revoke` | `{ dataset }` + CSRF | 共享设置 |
 | GET | `/api/admin/users/:id/library` | `id` | `{ items }` |
 | DELETE | `/api/admin/users/:id/library/:kind/:seriesId` | `id`、`kind`、`seriesId` + CSRF | `{ ok: true }` |
 
