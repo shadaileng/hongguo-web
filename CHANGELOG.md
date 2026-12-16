@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.0] - 2026-12-16
+
+### Added
+
+- BFF 启动时不依赖 `dotenv` 加载 `.env`：从当前目录向上逐级查找至工作区根，显式环境变量始终优先，配置文件仅填充缺失键；本地 `.env` 中的 `AUTH_SECRET` 现在可直接启用 TOTP，全仓测试增至 209/209。
+
 ## [0.32.1] - 2026-12-16
 
 ### Added

@@ -2,6 +2,9 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createSqliteCache } from '@hongguo/core/node';
 import { createApp } from './app.js';
+import { loadEnvFiles } from './env.js';
+
+loadEnvFiles();
 
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? '0.0.0.0';

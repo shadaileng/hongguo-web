@@ -96,7 +96,7 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 
 ## 5. 配置与环境变量
 
-- 仓库**不读取 `.env` 文件**（没有 dotenv）；`.env` / `.env.example` 只供 compose 插值与人工参考，改文件不会改变运行行为。
+- BFF 启动时加载 `.env`（内置轻量解析，无 dotenv 依赖）：从当前目录向上逐级查找，直到 `pnpm-workspace.yaml` 所在工作区根；**显式 `process.env` 优先，`.env` 仅填充缺失键**。Docker/ModelScope 仍以注入的环境变量/Secrets 为准；Vite 侧 `VITE_*` 仍由 Vite 自身加载。
 - `apps/server/src/index.ts` 与 `app.ts` 读取：
   - `PORT` = `8787`、`HOST` = `0.0.0.0`、`ALLOWED_ORIGINS` = 空（逗号分隔）
   - `CACHE_DB` = 空（内存缓存；非空则 SQLite）；`USER_DB` 默认 `/data/user.sqlite`（Docker）或 `data/user.sqlite`（本地），存用户与收藏/历史
@@ -178,8 +178,8 @@ pnpm run deploy:modelscope -- --dry-run  # 仅离线自检，不调用 API、不
 
 ## 9. 当前状态快照（2026-12-11）
 
-- 版本 `0.32.1`，Schema `1.7.0`，文档版本关联 v1.120.0。
-- 测试 **206/206**（core 65 + schema 17 + signing 69 + server 10 + web 45，构建后）。
+- 版本 `0.33.0`，Schema `1.7.0`，文档版本关联 v1.121.0。
+- 测试 **209/209**（core 65 + schema 17 + signing 69 + server 13 + web 45，构建后）。
 - 核心取数链路 ~96%，播放签名/容错/清晰度 ~90%，原项目整体功能面 ~30–40%。
 - 已完成：13 页 Schema 路由（含独立注册页与社区页）、首页 5 tab + 分类列表、搜索联想、全集分集、续作查找、播放页 30 集区间选集、自动连播 + 下一集预加载、倍速/音量/进度记忆、网页全屏、「我的」页收藏/历史双 tab 时间轴、追剧更新、全局 Toast 与加载指示、KeepAlive + BFF ETag 缓存、Docker 单镜像部署、账号密码 / TOTP 二选一登录、服务端收藏/历史同步、管理员后台与用户库 Schema 迁移管理、上游全链路故障播放降级与后端故障注入检测、ModelScope 创空间部署产物（7860 / Secrets / `/mnt/workspace`）、独立社区模块与用户授权发布/撤销。
 - 明确待完善：播放中无缝清晰度切换（`docs/plans/01` 步骤 10 仍为 🚧）、`docs/plans/16` 收尾步骤待执行、双浏览器人工同步验收待用户确认、ModelScope 线上部署与验收待执行（[24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)）、社区线上种子配置与双实例公网发现验收待执行（[26 号方案](./docs/plans/26-社区发现与共享模块方案.md)）。
