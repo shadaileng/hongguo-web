@@ -36,6 +36,7 @@ ENV NODE_ENV=production \
     TZ=Asia/Shanghai \
     CACHE_DB=/mnt/workspace/cache.sqlite \
     USER_DB=/mnt/workspace/user.sqlite \
+    COMMUNITY_DB=/mnt/workspace/community.sqlite \
     PYTHON_DECODER_CACHE_DIR=/mnt/workspace/python-decoder \
     PYTHON_BIN=/opt/python-decoder/bin/python \
     PYTHONDONTWRITEBYTECODE=1 \

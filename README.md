@@ -57,7 +57,7 @@ docker compose up -d --build
 
 ### ModelScope 创空间部署
 
-参考 [24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)，可将同一单镜像发布到魔搭 Docker 创空间：固定监听 `7860`，Web 与 `/api/*` 同源，状态落在 `/mnt/workspace`（`cache.sqlite`、`user.sqlite`、`python-decoder`）。
+参考 [24 号方案](./docs/plans/24-ModelScope创空间部署方案.md)，可将同一单镜像发布到魔搭 Docker 创空间：固定监听 `7860`，Web 与 `/api/*` 同源，状态落在 `/mnt/workspace`（`cache.sqlite`、`user.sqlite`、`community.sqlite`、`python-decoder`）。
 
 ```bash
 cp .env.modelscope.example .env.modelscope
